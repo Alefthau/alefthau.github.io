@@ -15,24 +15,39 @@
 
   E.openReader = function (id) {
     const b = E.getBook(id);
-    if (b && !b.content) {
+    if (!b) return;
+    // listo: el libro ya está copiado (navegador) o su contenido ya se abrió antes en esta sesión
+    if (E.BookFile.ready(b)) { E.Router.go('reader', { id: id }); return Promise.resolve(); }
+    if (!E.BookFile.has(b)) {
       E.toast('«' + (b.title || 'Este libro') + '» aún no tiene archivo en este móvil. Añádelo de nuevo (mismo nombre y tamaño) y se unirá a su ficha.', { action: 'Ir a Carpetas', ms: 5600, onAction: function () { E.Router.tab('folders'); } });
-      return;
+      return Promise.resolve();
     }
-    E.Router.go('reader', { id: id });
+    // lectura perezosa: se lee el archivo real ahora (de su carpeta del móvil o descargándolo de la nube)
+    const scr = E.screen ? E.screen() : null;
+    const cloud = b.ref && b.ref.kind === 'cloud' && !b.ref.uri;
+    if (scr) E.loading(scr, (cloud ? 'Descargando «' : 'Abriendo «') + (b.title || 'libro') + '»…');
+    return E.BookFile.load(b).then(function () {
+      if (scr) E.stopLoading(scr);
+      E.Router.go('reader', { id: id });
+    }).catch(function (e) {
+      if (scr) E.stopLoading(scr);
+      const msg = (e && e.message && e.message !== 'nofile') ? e.message : 'No se pudo abrir el archivo del libro.';
+      E.toast(msg, { action: 'Ir a Carpetas', ms: 6000, onAction: function () { E.Router.tab('folders'); } });
+    });
   };
 
   E.Screens.reader = {
     render: function (root, params) {
       const book = E.getBook(params.id);
       if (!book) { E.toast('Ese libro ya no está en tu estantería'); E.Router.back(); return {}; }
-      const content = book.content;
+      const content = E.BookFile ? E.BookFile.contentOf(book) : book.content;
       if (!content) { E.toast('«' + (book.title || 'Este libro') + '» aún no tiene archivo en este móvil. Añádelo de nuevo desde Carpetas.'); E.Router.back(); return {}; }
 
       const st = E.S.settings.reader = E.S.settings.reader || { size: 20, theme: 'sepia', turn: 'flip' };
       if (!st.size) st.size = 19; if (!st.theme) st.theme = 'sepia'; if (!st.turn) st.turn = 'flip';
       const fixed = content.type === 'fixed';
       const kind = fixed ? (content.kind || 'pdf') : 'reflow';
+      if (fixed && kind !== 'cbr' && !E.BookFile.fileOf(book)) { E.toast('El archivo de este libro no está disponible. Vuelve a añadirlo desde Carpetas.'); E.Router.back(); return {}; }
 
       let page = 0, total = 1, vw = 0, vh = 0;
       let chapters = fixed ? [] : (content.chapters || []);
@@ -410,7 +425,7 @@
         try {
           if (kind === 'pdf') {
             E.loading(root, 'Abriendo PDF…');
-            const buf = await book.fileBlob.arrayBuffer();
+            const buf = await E.BookFile.fileOf(book).arrayBuffer();
             pdfDoc = await E.Parsers.openPdfDoc(buf);
             total = pdfDoc.numPages;
             E.stopLoading(root);
@@ -418,7 +433,7 @@
             await renderFixed();
           } else if (kind === 'cbz') {
             E.loading(root, 'Abriendo cómic…');
-            const buf = await book.fileBlob.arrayBuffer();
+            const buf = await E.BookFile.fileOf(book).arrayBuffer();
             zip = await JSZip.loadAsync(buf);
             cbzNames = Object.keys(zip.files).filter(function (n) {
               const f = zip.files[n];
