@@ -49,13 +49,12 @@
           (fixed ? '<div class="viewport"><div class="fx" id="fx"></div></div>'
                  : '<div class="viewport"><div class="flow read" style="--fs:' + st.size + 'px"></div></div><div class="folio">1</div>') +
         '</div>' +
-        E.chrome() +
         '<div class="r-top"><button class="r-btn" id="rBack" aria-label="Volver">' + E.ic('chevL') + '</button>' +
+          '<div class="r-clock" data-clock aria-hidden="true">' + E.fmtTime(Date.now()) + '</div>' +
           '<div class="r-right">' + (fixed ? '' : '<button class="r-btn" id="rBm" aria-label="Marcador">' + E.ic('bookmark') + '</button>') +
           (fixed ? '' : '<button class="aa" id="rAa" aria-label="Ajustes de lectura">Aa</button>') + '</div></div>' +
         '<div class="r-bot"><div class="labels"><span id="rLabL">1 de 1 páginas</span><span id="rLabR">0 % leído</span></div><div class="track"><span id="rTrack" style="width:0%"></span></div></div>' +
-        '<div class="curl"><svg viewBox="0 0 64 64"><defs><linearGradient id="foldG" x1="0" y1="1" x2="1" y2="0"><stop offset="0" class="f1"/><stop offset=".55" class="f2"/><stop offset="1" class="f3"/></linearGradient></defs><path d="M0 64 L64 0 L64 64 Z" fill="url(#foldG)"/><path d="M0 64 L64 0" class="fl" stroke-width="1" fill="none"/></svg></div>' +
-        '<div class="home"></div>';
+        '<div class="curl"><svg viewBox="0 0 64 64"><defs><linearGradient id="foldG" x1="0" y1="1" x2="1" y2="0"><stop offset="0" class="f1"/><stop offset=".55" class="f2"/><stop offset="1" class="f3"/></linearGradient></defs><path d="M0 64 L64 0 L64 64 Z" fill="url(#foldG)"/><path d="M0 64 L64 0" class="fl" stroke-width="1" fill="none"/></svg></div>';
 
       const $ = function (s) { return root.querySelector(s); };
       const viewport = $('.viewport');
