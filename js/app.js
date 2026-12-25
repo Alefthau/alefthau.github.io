@@ -135,8 +135,10 @@
       return;
     }
     const seeded = await E.DB.kvGet('seeded', false).catch(function () { return true; });
-    if (!seeded) {
-      try { await E.Seed.run(); } catch (e) { console.warn('seed', e); }
+    /* siembra inicial o, en instalaciones anteriores, cambio de las muestras cortas por las novelas completas */
+    let seedChanged = false;
+    try { seedChanged = await E.Seed.run(); } catch (e) { console.warn('seed', e); }
+    if (!seeded || seedChanged) {
       try { await E.loadAll(); } catch (e) { /* nada */ }
     }
     Router.tab('library');
