@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 296" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="c1sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0F2830"/><stop offset=".55" stop-color="#1F4A56"/><stop offset="1" stop-color="#3A6A72"/></linearGradient>
+          <radialGradient id="c1glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#FFE7B0" stop-opacity=".95"/><stop offset=".45" stop-color="#FFD890" stop-opacity=".4"/><stop offset="1" stop-color="#FFD890" stop-opacity="0"/></radialGradient>
+          <linearGradient id="c1beam" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#FFE6AE" stop-opacity=".8"/><stop offset="1" stop-color="#FFE6AE" stop-opacity="0"/></linearGradient>
+          <linearGradient id="c1sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#173B44"/><stop offset="1" stop-color="#0E252C"/></linearGradient>
+        </defs>
+        <rect width="200" height="296" fill="url(#c1sky)"/>
+        <g fill="#F3E4C4">
+          <circle cx="24" cy="118" r="1" opacity=".7"/><circle cx="58" cy="132" r=".8" opacity=".5"/><circle cx="88" cy="106" r="1.1" opacity=".6"/>
+          <circle cx="172" cy="30" r="1" opacity=".6"/><circle cx="30" cy="30" r=".8" opacity=".5"/><circle cx="110" cy="34" r=".9" opacity=".45"/>
+          <circle cx="70" cy="160" r=".8" opacity=".45"/><circle cx="22" cy="150" r=".9" opacity=".5"/>
+        </g>
+        <circle cx="162" cy="64" r="13" fill="#F6E8C8"/><circle cx="168" cy="59" r="12" fill="#14313A"/>
+        <circle cx="140" cy="136" r="34" fill="url(#c1glow)"/>
+        <polygon points="137,146 0,104 0,186" fill="url(#c1beam)"/>
+        <rect y="226" width="200" height="70" fill="url(#c1sea)"/>
+        <g stroke="#7FA7A6" stroke-width=".8" opacity=".35" fill="none">
+          <path d="M0 244c14-3 26 3 40 0s26-3 40 0 26 3 40 0 26-3 40 0 26 3 40 0"/>
+          <path d="M0 258c14-3 26 3 40 0s26-3 40 0 26 3 40 0 26-3 40 0 26 3 40 0"/>
+          <path d="M0 274c14-3 26 3 40 0s26-3 40 0 26 3 40 0 26-3 40 0 26 3 40 0"/>
+        </g>
+        <path d="M74 296 L96 246 L124 232 L146 226 L200 236 L200 296 Z" fill="#0B1F25"/>
+        <polygon points="125,232 133,150 147,150 156,234" fill="#EFE2C8"/>
+        <polygon points="128.6,206 131.4,172 148.6,172 151.4,208" fill="#B5653A"/>
+        <rect x="128" y="142" width="24" height="9" rx="1.5" fill="#0D2329"/>
+        <rect x="133" y="128" width="14" height="16" fill="#FFE3A6"/>
+        <polygon points="130,128 140,116 150,128" fill="#0D2329"/>
+        <rect x="136" y="226" width="8" height="10" fill="#0B1F25" opacity=".7"/>
+        <text x="24" y="56" font-family="Fraunces" font-weight="600" font-size="31" fill="#F6EAD2">El faro</text>
+        <text x="24" y="88" font-family="Fraunces" font-style="italic" font-weight="400" font-size="29" fill="#F6EAD2">de invierno</text>
+        <text x="24" y="280" font-family="Inter" font-weight="600" font-size="8.2" letter-spacing="2" fill="#E7D6B8" opacity=".9">MARA VILLALBA</text>
+      </svg>
