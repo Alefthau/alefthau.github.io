@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 296" preserveAspectRatio="xMidYMid slice">
+            <defs><linearGradient id="c3bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2F4F5C"/><stop offset=".6" stop-color="#50737E"/><stop offset="1" stop-color="#7C9A9B"/></linearGradient></defs>
+            <rect width="200" height="296" fill="url(#c3bg)"/>
+            <g fill="none" stroke="#EFE6D2" opacity=".2">
+              <path d="M104 60c22-14 58-8 70 14s-4 46-26 54-52-4-60-24 2-34 16-44z"/>
+              <path d="M92 52c28-20 76-12 92 18s-6 62-36 72-66-6-76-34 4-46 20-56z"/>
+              <path d="M80 44c36-26 96-14 116 24s-8 78-48 90-82-8-94-44 6-58 26-70z"/>
+              <path d="M68 36c44-32 116-18 140 30s-10 94-60 108-98-10-112-54 8-70 32-84z"/>
+              <path d="M56 28c52-38 136-22 164 36s-12 110-72 126-114-12-130-64 10-82 38-98z"/>
+            </g>
+            <path d="M28 214c22-18 40 8 62-6s30-34 58-24" fill="none" stroke="#D99A5B" stroke-width="1.4" stroke-dasharray="4 4"/>
+            <circle cx="28" cy="214" r="3.4" fill="#D99A5B"/><circle cx="148" cy="184" r="3.4" fill="none" stroke="#D99A5B" stroke-width="1.4"/>
+            <g transform="translate(166 238)" stroke="#EFE6D2" fill="none" opacity=".75">
+              <circle r="13" stroke-width="1"/><path d="M0-17V17M-17 0H17" stroke-width=".8"/>
+              <path d="M0-17 4-4 0 0-4-4z" fill="#D99A5B" stroke="none"/><path d="M17 0 4 4 0 0 4-4z" fill="#EFE6D2" stroke="none" opacity=".8"/>
+            </g>
+            <text x="22" y="56" font-family="Fraunces" font-weight="600" font-size="31" fill="#F6EBD4">La sal</text>
+            <text x="22" y="88" font-family="Fraunces" font-style="italic" font-weight="400" font-size="28" fill="#F6EBD4">de los mapas</text>
+            <text x="22" y="280" font-family="Inter" font-weight="600" font-size="8.2" letter-spacing="2" fill="#E7DCC4">INÉS CORDERO</text>
+          </svg>
