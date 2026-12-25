@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 296" preserveAspectRatio="xMidYMid slice">
+            <defs><linearGradient id="c6bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3B4A43"/><stop offset="1" stop-color="#5A6852"/></linearGradient></defs>
+            <rect width="200" height="296" fill="url(#c6bg)"/>
+            <g transform="rotate(14 100 150)" stroke="#E7EAD8" stroke-width="1" opacity=".17">
+              <path d="M-40 120v220M-26 120v220M-12 120v220M2 120v220M16 120v220M30 120v220M44 120v220M58 120v220M72 120v220M86 120v220M100 120v220M114 120v220M128 120v220M142 120v220M156 120v220M170 120v220M184 120v220M198 120v220M212 120v220M226 120v220"/>
+            </g>
+            <g transform="translate(116 150)">
+              <rect width="62" height="84" fill="#2D3A34" stroke="#D9C9A0" stroke-width="1.6" opacity=".92"/>
+              <path d="M31 0v84M0 42h62" stroke="#D9C9A0" stroke-width="1.2" opacity=".8"/>
+              <g stroke="#D9C9A0" stroke-width="1" opacity=".5"><path d="M10 12v10M22 22v8M44 10v12M52 26v9M14 54v9M40 56v10M52 64v8"/></g>
+            </g>
+            <text x="22" y="56" font-family="Fraunces" font-weight="600" font-size="29" fill="#F3EBD6">Cuaderno</text>
+            <text x="22" y="86" font-family="Fraunces" font-style="italic" font-weight="400" font-size="27" fill="#F3EBD6">de lluvia</text>
+            <text x="22" y="280" font-family="Inter" font-weight="600" font-size="8.2" letter-spacing="2" fill="#DCE0CC">ELVIRA SANZ</text>
+          </svg>
