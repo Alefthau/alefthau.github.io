@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 296" preserveAspectRatio="xMidYMid slice">
+            <defs><linearGradient id="c7bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EFD5AC"/><stop offset="1" stop-color="#E2BE8C"/></linearGradient></defs>
+            <rect width="200" height="296" fill="url(#c7bg)"/>
+            <circle cx="134" cy="130" r="50" fill="#D07C3C"/>
+            <circle cx="134" cy="130" r="50" fill="none" stroke="#B5653A" stroke-width="1" opacity=".5"/>
+            <path d="M0 186h200" stroke="#7A4A2A" stroke-width="1" opacity=".5"/>
+            <path d="M0 194h200M0 202h200" stroke="#7A4A2A" stroke-width=".6" opacity=".3"/>
+            <text x="22" y="58" font-family="Fraunces" font-weight="600" font-size="25" fill="#2E2117">Los domingos</text>
+            <text x="22" y="90" font-family="Fraunces" font-style="italic" font-weight="400" font-size="30" fill="#2E2117">de agosto</text>
+            <text x="22" y="280" font-family="Inter" font-weight="600" font-size="8.2" letter-spacing="2" fill="#4A3320">MATEO LEDESMA</text>
+          </svg>
