@@ -79,7 +79,7 @@
         lastReadAt: b.lastReadAt || 0, addedAt: b.addedAt || 0, updatedAt: b.updatedAt || 0,
         sourceId: b.sourceId || null, cover: null,
         // de dónde sale el archivo (nube) o cómo se llamaba en su carpeta; nunca el archivo en sí
-        ref: b.ref ? { kind: b.ref.kind === 'cloud' ? 'cloud' : 'local', url: b.ref.kind === 'cloud' ? (b.ref.url || '') : '', name: b.ref.name || b.fileName || '', path: b.ref.path || '', size: b.ref.size || 0 } : null
+        ref: b.ref ? { kind: b.ref.kind === 'cloud' ? 'cloud' : 'local', url: b.ref.kind === 'cloud' ? (b.ref.url || '') : '', name: b.ref.name || b.fileName || '', path: b.ref.path || '', size: b.ref.size || 0, provider: (b.ref.kind === 'cloud' && (b.ref.provider === 'drive' || b.ref.provider === 'box')) ? b.ref.provider : null } : null
       };
       if (b.coverBlob) {
         if ((b.coverBlob.size || 0) <= COVER_MAX) {
@@ -164,7 +164,7 @@
       sourceId: raw.sourceId ? str(raw.sourceId) : null, ref: null
     };
     if (raw.ref && typeof raw.ref === 'object' && raw.ref.kind === 'cloud' && raw.ref.url) {
-      b.ref = { kind: 'cloud', url: str(raw.ref.url), name: str(raw.ref.name) || b.fileName, headers: {} };
+      b.ref = { kind: 'cloud', url: str(raw.ref.url), name: str(raw.ref.name) || b.fileName, headers: {}, provider: (raw.ref.provider === 'drive' || raw.ref.provider === 'box') ? raw.ref.provider : null };
     }
     let cover = null;
     if (typeof raw.cover === 'string' && raw.cover.indexOf('data:image/') === 0 && raw.cover.length <= COVER_MAX * 1.4 + 400) {
