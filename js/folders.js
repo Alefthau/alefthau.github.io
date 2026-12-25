@@ -65,6 +65,55 @@
     return { status: 'ok', book: book };
   };
 
+  /* ---------- importar un libro SIN copiarlo: sólo metadatos y portada ----------
+     El archivo se queda donde está (carpeta del móvil) y sólo se guarda una referencia
+     {kind:'local', uri, name, size, path}. Al abrirlo se lee de nuevo desde su carpeta. */
+  E.importBookRef = async function (ref, opts) {
+    opts = opts || {};
+    const ext = extOf(ref.name);
+    if (E.ACCEPT_EXT.indexOf(ext) < 0) return { status: 'error', error: 'Formato no admitido (.' + (ext || '?') + '). Se admiten EPUB, PDF, CBZ, CBR, DOC, DOCX, MOBI y FB2.' };
+    const dup = E.S.books.find(function (b) { return b.fileName === ref.name && b.fileSize === ref.size; }) ||
+      E.S.books.find(function (b) { return b.ref && b.ref.kind === 'local' && b.ref.uri === ref.uri; });
+    if (dup && (dup.fileBlob || dup.ref)) return { status: 'dup', book: dup };
+    const relink = !!dup;
+    let bytes;
+    try { bytes = E.Folder.readBytes(ref.uri); }
+    catch (e) { return { status: 'error', error: (e && e.message) || 'No se pudo leer el archivo.' }; }
+    if (!bytes || !bytes.length) return { status: 'error', error: 'El archivo está vacío o no se pudo abrir.' };
+    let res;
+    try { res = await E.Parsers.peek(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), ref.name); }
+    catch (e) { return { status: 'error', error: (e && e.message) || 'No se pudo leer el archivo.' }; }
+    const meta = res.meta || {};
+    const now = Date.now();
+    const newRef = { kind: 'local', uri: ref.uri, name: ref.name, size: ref.size || bytes.length, path: ref.path || ref.name };
+    if (relink) {
+      // el archivo vuelve a su ficha: se conservan valoración, estado, progreso, marcador y nota
+      dup.ref = newRef;
+      dup.fileBlob = null;
+      dup.content = res.content || dup.content || null;
+      dup.format = dup.format || res.format;
+      dup.fileSize = dup.fileSize || newRef.size;
+      if (!dup.coverBlob && res.coverBlob) { dup.coverBlob = res.coverBlob; dup._coverUrl = ''; }
+      if (res.meta && res.meta.pages && !(dup.meta && dup.meta.pages)) dup.meta = Object.assign({}, dup.meta || {}, { pages: res.meta.pages });
+      dup.missing = false;
+      dup.updatedAt = now;
+      if (E.BookFile) E.BookFile.forget(dup.id);
+      await E.putBook(dup);
+      return { status: 'linked', book: dup };
+    }
+    const book = {
+      id: E.uid(), fileName: ref.name, fileSize: newRef.size, format: res.format,
+      title: (meta.title || '').trim() || stripExt(ref.name), author: (meta.author || '').trim(), authors: meta.authors || [],
+      publisher: meta.publisher || '', year: meta.year || '', isbn: meta.isbn || '', language: meta.language || '',
+      synopsis: meta.synopsis || '', genre: meta.genre || '', meta: { pages: meta.pages || 0 },
+      coverBlob: res.coverBlob || null, content: res.content || null, fileBlob: null, ref: newRef,
+      rating: 0, status: 'porleer', note: '', progress: null,
+      addedAt: now, updatedAt: now, sourceId: opts.sourceId || null, missing: false
+    };
+    await E.putBook(book);
+    return { status: 'ok', book: book };
+  };
+
   /* ---------- importar varios ---------- */
   E.importFiles = async function (files, opts) {
     opts = opts || {};
@@ -139,18 +188,31 @@
     ['OneDrive', 'cloud', 'Conecta tu cuenta de Microsoft']
   ];
 
-  async function fetchBookFromUrl(url, name, headers, sourceId) {
-    let r;
-    try { r = await fetch(url, { headers: headers || {} }); }
-    catch (e) { throw new Error('No se pudo descargar (el servidor no permite descargas desde otra web o no hay conexión).'); }
-    if (!r.ok) throw new Error('El servidor respondió ' + r.status + '.');
-    const blob = await r.blob();
+  /* Libro de la nube: al añadirlo NO se descarga nada; se guarda la dirección.
+     La descarga se hace al abrirlo (y en la app Android se guarda en la carpeta de descargas elegida). */
+  async function addCloudBook(url, name, headers, sourceId) {
     let fname = name || decodeURIComponent((url.split('?')[0].split('#')[0].split('/').pop() || 'libro'));
-    let ext = guessExt(fname, blob.type);
-    if (E.ACCEPT_EXT.indexOf(extOf(fname)) < 0) { if (ext) fname = fname + '.' + ext; }
+    let ext = extOf(fname);
+    if (E.ACCEPT_EXT.indexOf(ext) < 0) {
+      // puede que la URL no acabe en la extensión: probamos con la del nombre o la última parte
+      ext = guessExt(fname, '');
+      if (ext) fname = fname + '.' + ext;
+    }
     if (E.ACCEPT_EXT.indexOf(extOf(fname)) < 0) throw new Error('La dirección no apunta a un formato admitido (EPUB, PDF, CBZ/CBR, DOC/DOCX, MOBI o FB2).');
-    const file = new File([blob], fname, { type: blob.type || MIME[ext] || 'application/octet-stream' });
-    return await E.importBookFile(file, { sourceId: sourceId });
+    const dup = E.S.books.find(function (b) { return b.ref && b.ref.kind === 'cloud' && b.ref.url === url; }) ||
+      E.S.books.find(function (b) { return b.fileName === fname && b.ref && b.ref.kind === 'cloud'; });
+    if (dup) return { status: 'dup', book: dup };
+    const now = Date.now();
+    const book = {
+      id: E.uid(), fileName: fname, fileSize: 0, format: extOf(fname),
+      title: stripExt(fname), author: '', authors: [], publisher: '', year: '', isbn: '', language: '', synopsis: '', genre: '',
+      meta: { pages: 0 }, coverBlob: null, content: null, fileBlob: null,
+      ref: { kind: 'cloud', url: url, name: fname, headers: headers || {}, sourceId: sourceId || null },
+      rating: 0, status: 'porleer', note: '', progress: null,
+      addedAt: now, updatedAt: now, sourceId: sourceId || null, missing: false
+    };
+    await E.putBook(book);
+    return { status: 'ok', book: book };
   }
 
   async function davList(url, user, pass) {
@@ -282,29 +344,49 @@
         paint();
       });
 
-      // App Android: selector nativo de carpeta + recorrido recursivo con DocumentsContract
+      // App Android: selector nativo de carpeta + recorrido recursivo con DocumentsContract.
+      // Importación perezosa: de cada libro sólo se leen metadatos y portada; el archivo no se copia.
+      function closeNativeFolder() { try { window.EstanteAndroid.closeFolder && window.EstanteAndroid.closeFolder(); } catch (e) { /* seguimos */ } }
       async function pickFolderNative() {
         const scr = E.screen();
         if (scr) E.loading(scr, 'Buscando libros en la carpeta y sus subcarpetas…');
         const res = await nativePickFolder();
-        if (scr) E.stopLoading(scr);
         if (!res || !res.ok) {
+          if (scr) E.stopLoading(scr);
           if (res && res.canceled) return; // el usuario cerró el selector
           E.toast((res && res.error) || 'No se pudo leer la carpeta');
           return;
         }
-        const list = (res.files || []).map(function (f, idx) { return { name: f.name, path: f.path, size: f.size || 0, _i: idx }; })
-          .filter(function (f) { return isBookFile(f.name); });
+        const list = (res.files || []).filter(function (f) { return isBookFile(f.name); });
         if (!list.length) {
-          try { window.EstanteAndroid.closeFolder && window.EstanteAndroid.closeFolder(); } catch (e) { /* seguimos */ }
+          closeNativeFolder();
+          if (scr) E.stopLoading(scr);
           E.toast('No se encontraron libros en esa carpeta ni en sus subcarpetas', { ms: 4200 });
           return;
         }
-        await E.importFiles(list, {
-          folder: true,
-          load: function (info) { return readNativeFile(info._i, info); },
-          onDone: function () { try { window.EstanteAndroid.closeFolder && window.EstanteAndroid.closeFolder(); } catch (e) { /* seguimos */ } }
-        });
+        const out = { ok: [], linked: [], dup: [], errors: [] };
+        for (let i = 0; i < list.length; i++) {
+          const f = list[i];
+          if (scr) E.loading(scr, 'Indexando ' + (i + 1) + ' de ' + list.length + ' · «' + f.name + '»…', Math.round(i * 100 / list.length));
+          await E.sleep(16);
+          try {
+            const r = await E.importBookRef({ kind: 'local', uri: f.uri, name: f.name, size: f.size || 0, path: f.path || f.name });
+            if (r.status === 'ok') out.ok.push(r.book);
+            else if (r.status === 'linked') out.linked.push(r.book);
+            else if (r.status === 'dup') out.dup.push(r.book);
+            else out.errors.push({ name: f.name, msg: r.error });
+          } catch (e) { out.errors.push({ name: f.name, msg: (e && e.message) || 'Error inesperado al leer el archivo.' }); }
+        }
+        closeNativeFolder();
+        if (scr) E.stopLoading(scr);
+        const added = out.ok.length, linked = out.linked.length, dup = out.dup.length, err = out.errors.length;
+        let msg = list.length + ' ' + E.plural(list.length, 'libro encontrado', 'libros encontrados') + ' en la carpeta: ' +
+          added + ' ' + E.plural(added, 'añadido', 'añadidos');
+        if (linked) msg += ', ' + linked + ' ' + E.plural(linked, 'unido a su ficha', 'unidos a su ficha');
+        if (dup) msg += ', ' + dup + ' ya ' + E.plural(dup, 'estaba', 'estaban');
+        if (err) msg += ', ' + err + ' con error';
+        E.toast(msg, (added || linked) ? { action: 'Ver', ms: 5500, onAction: function () { E.Router.tab('library'); } } : { ms: 5000 });
+        if (out.errors.length) showErrors(out.errors);
         paint();
       }
 
@@ -330,14 +412,14 @@
             const src = { id: E.uid(), type: type, name: name || (type === 'webdav' ? 'WebDAV' : decodeURIComponent(url.split('/').pop() || url)), url: url, user: user, pass: pass, addedAt: Date.now() };
             let count = 0, lastErr = null;
             if (type === 'url') {
-              const r = await fetchBookFromUrl(url, null, null, src.id);
+              const r = await addCloudBook(url, null, null, src.id);
               if (r.status === 'ok') count = 1; else if (r.status === 'dup') count = 1; else lastErr = r.error;
             } else {
               const list = await davList(url, user, pass);
               if (!list.length) throw new Error('La carpeta WebDAV no contiene libros en formatos admitidos.');
               for (let i = 0; i < list.length; i++) {
                 const h = user ? { Authorization: 'Basic ' + b64(user + ':' + (pass || '')) } : {};
-                try { const r = await fetchBookFromUrl(list[i].url, list[i].name, h, src.id); if (r.status === 'ok' || r.status === 'dup') count++; } catch (e) { lastErr = e.message; }
+                try { const r = await addCloudBook(list[i].url, list[i].name, h, src.id); if (r.status === 'ok' || r.status === 'dup') count++; } catch (e) { lastErr = e.message; }
               }
             }
             src.lastCount = count;
@@ -365,12 +447,12 @@
             E.toast('Buscando libros nuevos…');
             try {
               let count = 0;
-              if (s.type === 'url') { const r = await fetchBookFromUrl(s.url, null, null, s.id); if (r.status === 'ok') count = 1; }
+              if (s.type === 'url') { const r = await addCloudBook(s.url, null, null, s.id); if (r.status === 'ok') count = 1; }
               else {
                 const list = await davList(s.url, s.user, s.pass);
                 for (let i = 0; i < list.length; i++) {
                   const h = s.user ? { Authorization: 'Basic ' + b64(s.user + ':' + (s.pass || '')) } : {};
-                  try { const r = await fetchBookFromUrl(list[i].url, list[i].name, h, s.id); if (r.status === 'ok') count++; } catch (e) { /* seguimos */ }
+                  try { const r = await addCloudBook(list[i].url, list[i].name, h, s.id); if (r.status === 'ok') count++; } catch (e) { /* seguimos */ }
                 }
               }
               s.lastCount = count; await E.saveSource(s); paint();
