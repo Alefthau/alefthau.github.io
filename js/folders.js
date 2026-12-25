@@ -28,7 +28,9 @@
     const ext = extOf(file.name);
     if (E.ACCEPT_EXT.indexOf(ext) < 0) return { status: 'error', error: 'Formato no admitido (.' + (ext || '?') + '). Se admiten EPUB, PDF, CBZ, CBR, DOC, DOCX, MOBI y FB2.' };
     const dup = E.S.books.find(function (b) { return b.fileName === file.name && b.fileSize === file.size; });
-    if (dup) return { status: 'dup', book: dup };
+    // si el libro ya tiene archivo, no se vuelve a importar; si viene de una copia de seguridad y aún no lo tiene, se le une
+    if (dup && dup.fileBlob && dup.content) return { status: 'dup', book: dup };
+    const relink = !!dup;
     const buf = await file.arrayBuffer();
     let res;
     try {
@@ -38,6 +40,18 @@
     }
     const meta = res.meta || {};
     const now = Date.now();
+    if (relink) {
+      // el archivo vuelve a su ficha: se conservan valoración, estado, progreso, marcador y nota
+      dup.fileBlob = file;
+      dup.content = res.content;
+      dup.format = dup.format || res.format;
+      if (!dup.coverBlob && res.coverBlob) { dup.coverBlob = res.coverBlob; dup._coverUrl = ''; }
+      if (res.meta && res.meta.pages && !(dup.meta && dup.meta.pages)) dup.meta = Object.assign({}, dup.meta || {}, { pages: res.meta.pages });
+      dup.missing = false;
+      dup.updatedAt = now;
+      await E.putBook(dup);
+      return { status: 'linked', book: dup };
+    }
     const book = {
       id: E.uid(), fileName: file.name, fileSize: file.size, format: res.format,
       title: (meta.title || '').trim() || stripExt(file.name), author: (meta.author || '').trim(), authors: meta.authors || [],
@@ -56,7 +70,7 @@
     opts = opts || {};
     files = Array.prototype.slice.call(files || []);
     const scr = E.screen();
-    const out = { ok: [], dup: [], errors: [] };
+    const out = { ok: [], linked: [], dup: [], errors: [] };
     for (let i = 0; i < files.length; i++) {
       let f = files[i];
       const label = opts.folder
@@ -73,6 +87,7 @@
         }
         const r = await E.importBookFile(f, opts);
         if (r.status === 'ok') out.ok.push(r.book);
+        else if (r.status === 'linked') out.linked.push(r.book);
         else if (r.status === 'dup') out.dup.push(r.book);
         else out.errors.push({ name: f.name, msg: r.error });
       } catch (e) { out.errors.push({ name: f.name, msg: (e && e.message) || 'Error inesperado al leer el archivo.' }); }
@@ -82,19 +97,24 @@
     if (opts.folder) {
       // resumen de carpeta: cuántos libros había y cuántos se añadieron
       const added = out.ok.length, dup = out.dup.length, err = out.errors.length;
+      const linked = out.linked.length;
       let msg = files.length + ' ' + E.plural(files.length, 'libro encontrado', 'libros encontrados') + ' en la carpeta: ' +
         added + ' ' + E.plural(added, 'añadido', 'añadidos');
+      if (linked) msg += ', ' + linked + ' ' + E.plural(linked, 'unido a su ficha', 'unidos a su ficha');
       if (dup) msg += ', ' + dup + ' ya ' + E.plural(dup, 'estaba', 'estaban');
       if (err) msg += ', ' + err + ' con error';
-      E.toast(msg, added ? { action: 'Ver', ms: 5500, onAction: function () { E.Router.tab('library'); } } : { ms: 5000 });
+      E.toast(msg, (added || linked) ? { action: 'Ver', ms: 5500, onAction: function () { E.Router.tab('library'); } } : { ms: 5000 });
       if (out.errors.length) showErrors(out.errors);
       return out;
     }
     // resumen
-    if (out.ok.length === 1 && !out.errors.length && !out.dup.length) {
+    if (out.ok.length === 1 && !out.errors.length && !out.dup.length && !out.linked.length) {
       E.toast('«' + out.ok[0].title + '» añadido a tu estantería', { action: 'Ver', ms: 4500, onAction: function () { E.Router.go('ficha', { id: out.ok[0].id }); } });
     } else if (out.ok.length > 1) {
       E.toast(out.ok.length + ' libros añadidos a tu estantería', { action: 'Ver', ms: 4500, onAction: function () { E.Router.tab('library'); } });
+    } else if (out.linked.length && !out.ok.length) {
+      const b0 = out.linked[0];
+      E.toast('«' + b0.title + '» vuelve a tener su archivo: se conservan tu progreso, marcador y notas', { action: 'Ver', ms: 5600, onAction: function () { E.Router.go('ficha', { id: b0.id }); } });
     } else if (out.dup.length && !out.errors.length && !out.ok.length) {
       E.toast('«' + out.dup[0].title + '» ya estaba en tu estantería');
     }
