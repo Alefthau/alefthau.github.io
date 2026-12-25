@@ -51,16 +51,98 @@
     return join(parts);
   }
 
+  /* Descarga por el puente nativo de la app Android (window.EstanteAndroid.netOpen / netRead / netClose):
+     la petición la hace la app, sin CORS y sin las cabeceras Sec-Fetch que Google rechaza, así que sirve para
+     los listados y las descargas de Google Drive y Box. Devuelve {bytes, type, status} o null si no hay puente. */
+  E.netGet = async function (url) {
+    if (!has('netOpen')) return null;
+    const b = bridge();
+    let info = null;
+    try { info = JSON.parse(String(b.netOpen(String(url)))); }
+    catch (e) { throw new Error('No se pudo conectar: ' + ((e && e.message) || 'error de red')); }
+    if (!info || !info.ok) {
+      const err = new Error((info && info.error) || ('HTTP ' + ((info && info.status) || 0)));
+      err.status = (info && info.status) || 0;
+      err.netError = (info && info.error) || '';
+      throw err;
+    }
+    const parts = [];
+    let off = 0;
+    try {
+      while (off < info.len) {
+        const raw = String(b.netRead(info.id, off, CHUNK) || '');
+        if (raw.indexOf('error:') === 0) throw new Error(raw.slice(6) || 'No se pudo leer la descarga');
+        if (!raw) break;
+        const u8 = b64ToBytes(raw);
+        if (!u8.length) break;
+        parts.push(u8);
+        off += u8.length;
+      }
+    } finally { try { if (typeof b.netClose === 'function') b.netClose(info.id); } catch (e) { /* nada */ } }
+    return { bytes: join(parts), type: info.type || '', status: info.status || 200 };
+  };
+
   /* =====================================================================
      E.BookFile · abre un libro desde su archivo real (sólo al leerlo)
      ===================================================================== */
   const cache = new Map(); // id del libro → {content, fileBlob}
 
-  async function fetchBytes(url, headers) {
+  /* Solo los formatos que son texto se pueden rescatar cuando el servidor no da CORS (se piden a un puente
+     CORS que devuelve el archivo tal cual): un EPUB, PDF, CBZ o DOCX es binario/zip y no se puede rescatar así. */
+  const TEXT_EXT = ['fb2'];
+  const PROXIES = [
+    function (u) { return 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u); },
+    function (u) { return 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u); },
+    function (u) { return 'https://proxy.corsfix.com/?' + u; },
+    function (u) { return 'https://cors.eu.org/' + u; }
+  ];
+  async function textViaProxy(url) {
+    for (let i = 0; i < PROXIES.length; i++) {
+      try {
+        const r = await fetch(PROXIES[i](url), { credentials: 'omit' });
+        if (!r.ok) continue;
+        const t = await r.text();
+        if (t && t.length >= 20) return t;
+      } catch (e) { /* siguiente puente */ }
+    }
+    throw new Error('sin respuesta');
+  }
+  function extOfName(n) { const m = String(n || '').split('?')[0].split('#')[0].toLowerCase().match(/\.([a-z0-9]+)$/); return m ? m[1] : ''; }
+  async function fetchBytes(url, headers, book) {
+    /* En la app Android la descarga la hace el puente nativo: sin CORS y sin el 403 de Google a las peticiones
+       de otro sitio (Sec-Fetch-Site: cross-site). En la web se intenta el fetch normal. */
+    if (has('netOpen')) {
+      let res;
+      try { res = await E.netGet(url); }
+      catch (e) {
+        const st = e && e.status;
+        if (st === 403 && book && book.ref && book.ref.provider === 'box') throw new Error('Box no permite descargar este archivo (403): su dueño ha desactivado la descarga en el enlace compartido.');
+        if (st === 403) throw new Error('El servidor no permite descargar el libro (403). Puede que el enlace haya caducado o que su dueño haya desactivado la descarga.');
+        if (st) throw new Error('El servidor respondió ' + st + ' al descargar el libro.');
+        throw new Error('No se pudo descargar el libro: ' + ((e && e.message) || 'sin conexión o el servidor no responde') + '.');
+      }
+      if (!res || !res.bytes.length) throw new Error('El servidor devolvió un archivo vacío.');
+      return res.bytes;
+    }
     let r;
     try { r = await fetch(url, { headers: headers || {} }); }
-    catch (e) { throw new Error('No se pudo descargar el libro de la nube (sin conexión o el servidor no permite descargas desde otra web).'); }
-    if (!r.ok) throw new Error('El servidor respondió ' + r.status + ' al descargar el libro.');
+    catch (e) {
+      /* sin CORS: si el libro es texto (FB2) se intenta leer a través de los puentes CORS; si no, aviso claro */
+      const ext = (book && (book.format || extOfName(book.fileName))) || extOfName(url);
+      if (TEXT_EXT.indexOf(String(ext).toLowerCase()) >= 0) {
+        try {
+          return new TextEncoder().encode(await textViaProxy(url));
+        } catch (e2) {
+          throw new Error('No se pudo descargar el libro: el servidor no permite descargas desde otra web (CORS) y los lectores intermedios tampoco pudieron leerlo' + ((e2 && e2.message) ? ' (' + e2.message + ')' : '') + '.');
+        }
+      }
+      throw new Error('No se pudo descargar el libro: el servidor no permite descargas desde otra web (o no hay conexión). Si el enlace es de Google Drive o Box, añádelo desde «Carpeta web (índice HTML)»: así se usa su descarga directa.');
+    }
+    if (!r.ok) {
+      if (r.status === 403 && book && book.ref && book.ref.provider === 'box') throw new Error('Box no permite descargar este archivo (403): su dueño ha desactivado la descarga en el enlace compartido.');
+      if (r.status === 403) throw new Error('El servidor no permite descargar el libro (403). Puede que el enlace haya caducado o que su dueño haya desactivado la descarga.');
+      throw new Error('El servidor respondió ' + r.status + ' al descargar el libro.');
+    }
     return new Uint8Array(await r.arrayBuffer());
   }
 
@@ -115,7 +197,7 @@
           try { const prev = readUri(ref.uri); if (prev && prev.length) bytes = prev; } catch (e) { bytes = null; }
         }
         if (!bytes) {
-          bytes = await fetchBytes(ref.url, ref.headers);
+          bytes = await fetchBytes(ref.url, ref.headers, book);
           if (!bytes.length) throw new Error('El servidor devolvió un archivo vacío.');
           // copia en la carpeta de descargas elegida (sólo en la app Android y si está activada)
           if (E.Folder && E.Folder.ready()) {
