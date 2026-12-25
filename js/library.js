@@ -30,23 +30,22 @@
       const lib = S.library = S.library || { sort: 'recent', filter: 'todo' };
       let query = '';
       root.className = 'screen lib';
-      root.innerHTML = E.chrome() +
-        '<div class="lib-head"><div class="brand"><span class="mark">' + E.ic('bookopen') + '</span><span class="wordmark serif">Estante</span></div>' +
-        '<button class="avatar" data-act="profile" aria-label="Tu perfil"></button></div>' +
-        '<div class="lib-title"><h1 class="serif">Tu estantería</h1><p class="hand" id="libGreet"></p></div>' +
+      root.innerHTML = E.head({
+        left: E.headTitle('Tu estantería', 'long'),
+        right: '<button class="avatar" data-act="profile" aria-label="Tu perfil"></button>'
+      }) +
         '<div class="search-row" id="libSearchRow"><div class="search" id="libSearch">' + E.ic('search') +
         '<input type="text" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="Buscar por título o autor" aria-label="Buscar por título o autor">' +
         '<button class="clr" data-act="clearq" aria-label="Borrar búsqueda">' + E.ic('x') + '</button></div>' +
         '<button class="filter-btn" data-act="sort" aria-label="Ordenar">' + E.ic('sliders') + '</button></div>' +
         '<div class="chips" id="libChips"></div><div id="libHero"></div><div class="shelves" id="libShelf"></div>' +
-        E.nav('library') + '<div class="home"></div>';
+        E.nav('library');
 
       const $ = function (s) { return root.querySelector(s); };
-      const greet = $('#libGreet'), avatar = $('.avatar'), chips = $('#libChips'), heroBox = $('#libHero'), shelf = $('#libShelf'), input = $('#libSearch input'), search = $('#libSearch');
+      const avatar = $('.avatar'), chips = $('#libChips'), heroBox = $('#libHero'), shelf = $('#libShelf'), input = $('#libSearch input'), search = $('#libSearch');
 
       function paintHead() {
         const name = (S.profile && S.profile.name) || '';
-        greet.textContent = E.greeting() + (name ? ', ' + name + '.' : '.');
         avatar.textContent = (name || 'L').trim().charAt(0).toUpperCase();
       }
 
