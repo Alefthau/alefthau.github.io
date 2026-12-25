@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 296" preserveAspectRatio="xMidYMid slice">
+            <defs><linearGradient id="c4bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D2954A"/><stop offset="1" stop-color="#B2742F"/></linearGradient></defs>
+            <rect width="200" height="296" fill="url(#c4bg)"/>
+            <g transform="translate(138 104)" fill="none" stroke="#F7E6C2">
+              <circle r="64" stroke-width="1.6" opacity=".55"/>
+              <circle r="54" stroke-width=".8" opacity=".35"/>
+              <circle r="58" stroke-width="4.4" opacity=".55" stroke-dasharray="2.2 28.17"/>
+              <path d="M0 0V-38" stroke-width="2.4" stroke-linecap="round" opacity=".9"/>
+              <path d="M0 0L22 14" stroke-width="2" stroke-linecap="round" opacity=".9"/>
+              <circle r="3.4" fill="#8C4E1E" stroke="none"/>
+            </g>
+            <text x="22" y="212" font-family="Fraunces" font-weight="600" font-size="30" fill="#2B1D10">El taller</text>
+            <text x="22" y="243" font-family="Fraunces" font-style="italic" font-weight="400" font-size="27" fill="#2B1D10">de las horas</text>
+            <text x="22" y="278" font-family="Inter" font-weight="600" font-size="8.2" letter-spacing="2" fill="#3A2A18">TOMÁS RELANCIO</text>
+          </svg>
