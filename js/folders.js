@@ -223,10 +223,11 @@
   E.Screens.folders = {
     render: function (root) {
       root.className = 'screen list carpetas';
-      root.innerHTML = E.chrome() +
-        '<div class="page-head"><div><h1 class="serif">Carpetas</h1><p class="hand">Tus libros, donde estén.</p></div>' +
-        '<div class="side"><button class="round-btn" data-act="addsrc" aria-label="Añadir dirección">' + E.ic('plus') + '</button></div></div>' +
-        '<div class="list-scroll" id="fScroll"></div>' + E.nav('folders') + '<div class="home"></div>' +
+      root.innerHTML = E.head({
+        left: E.headTitle('Carpetas'),
+        right: '<button class="round-btn" data-act="addsrc" aria-label="Añadir dirección">' + E.ic('plus') + '</button>'
+      }) +
+        '<div class="list-scroll" id="fScroll"></div>' + E.nav('folders') +
         '<input type="file" id="fInput" multiple accept="' + E.ACCEPT_ATTR + '" hidden>' +
         '<input type="file" id="fDir" webkitdirectory directory multiple hidden>';
 
