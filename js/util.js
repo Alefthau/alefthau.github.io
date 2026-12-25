@@ -252,18 +252,25 @@
     scr.querySelectorAll('.loading').forEach(function (l) { l.remove(); });
   };
 
-  E.chrome = function (opts) {
+  /* Cabecera única de todas las pantallas: título a la izquierda, hora real centrada y acción a la derecha.
+     La barra de estado de verdad (y la barra de inicio) las pone el móvil: aquí no se dibuja ninguna barra falsa. */
+  E.head = function (opts) {
     opts = opts || {};
-    return '<div class="statusbar"><span class="time" data-clock>' + E.fmtTime(Date.now()) + '</span>' +
-      '<div class="sicons">' + E.ic('signal') + E.ic('wifi') + E.ic('battery') + '</div></div>' +
-      '<div class="island"></div>';
+    return '<header class="app-head' + (opts.cls ? ' ' + opts.cls : '') + '">' +
+      '<div class="ah-left">' + (opts.left || '') + '</div>' +
+      '<div class="ah-clock" data-clock aria-hidden="true">' + E.fmtTime(Date.now()) + '</div>' +
+      '<div class="ah-right">' + (opts.right || '') + '</div>' +
+      '</header>';
+  };
+  E.headTitle = function (text, cls) {
+    return '<h1 class="ah-title' + (cls ? ' ' + cls : '') + '">' + E.esc(text) + '</h1>';
   };
 
   E.nav = function (active) {
     const items = [['folders', 'folder', 'Carpetas'], ['library', 'bookopen', 'Leer'], ['journal', 'feather', 'Diario'], ['notes', 'note', 'Notas']];
     return '<nav class="nav">' + items.map(function (it) {
       return '<button class="nav-item' + (active === it[0] ? ' on' : '') + '" data-nav="' + it[0] + '"><span class="ico">' + E.ic(it[1]) + '</span>' + it[2] + '</button>';
-    }).join('') + '</nav><div class="home"></div>';
+    }).join('') + '</nav>';
   };
 
   E.bindNav = function (root, go) {
