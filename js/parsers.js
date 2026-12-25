@@ -207,7 +207,7 @@
   function norm(s) { return E.stripAccents(s || '').replace(/[^a-z0-9]+/g, ' ').trim(); }
 
   /* ---------- EPUB ---------- */
-  async function parseEPUB(buf) {
+  async function parseEPUB(buf, peek) {
     if (!window.JSZip) throw new Error('No se pudo cargar el lector de EPUB.');
     const zip = await JSZip.loadAsync(buf);
     const container = zip.file('META-INF/container.xml');
@@ -274,6 +274,12 @@
         coverBlob = new Blob([bytes], { type: coverType });
       }
     }
+    // Lectura ligera: sólo metadatos y portada (el texto se leerá al abrir el libro)
+    if (peek) return {
+      format: 'epub',
+      meta: { title: title || '', author: creators[0] || '', authors: creators, publisher: publisher, year: year, isbn: isbn, language: language, synopsis: synopsis, genre: subjects[0] || '' },
+      coverBlob: coverBlob, content: null
+    };
 
     // índice (nav o ncx)
     const tocMap = {};
@@ -572,10 +578,15 @@
     }
     return chapters;
   }
-  async function parseDOCX(buf) {
+  async function parseDOCX(buf, peek) {
     if (!window.mammoth) throw new Error('No se pudo cargar el conversor de DOCX.');
     const zip = await JSZip.loadAsync(buf);
     const meta = await docxMeta(zip);
+    if (peek) return {
+      format: 'docx',
+      meta: { title: meta.title || '', author: meta.author || '', authors: meta.author ? [meta.author] : [], publisher: meta.publisher || '', year: meta.year || '', pages: meta.pages || 0, isbn: '', language: '', synopsis: meta.synopsis || '', genre: meta.subject || '' },
+      coverBlob: null, content: null
+    };
     let res;
     try {
       res = await window.mammoth.convertToHtml({ arrayBuffer: buf.slice(0) }, { styleMap: ['u => u', 'strike => s'] });
@@ -596,7 +607,7 @@
   /* ---------- DOC (Word 97-2003 binario) ---------- */
   function u16(b, o) { return b[o] | (b[o + 1] << 8); }
   function u32(b, o) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0; }
-  function parseDOC(buf) {
+  function parseDOC(buf, peek) {
     if (!window.CFB) throw new Error('No se pudo cargar el lector de DOC.');
     let cfb;
     try { cfb = window.CFB.read(new Uint8Array(buf), { type: 'array' }); }
@@ -658,7 +669,7 @@
       format: 'doc',
       meta: { title: '', author: '', authors: [], publisher: '', year: '', pages: 0, isbn: '', language: '', synopsis: '', genre: '' },
       coverBlob: null,
-      content: { type: 'reflow', chapters: [{ kicker: '', title: 'Documento', html: addDropcap(paras) }] }
+      content: peek ? null : { type: 'reflow', chapters: [{ kicker: '', title: 'Documento', html: addDropcap(paras) }] }
     };
   }
 
@@ -689,7 +700,7 @@
     if (b[0] === 0x47 && b[1] === 0x49) return 'image/gif';
     return '';
   }
-  async function parseMOBI(buf) {
+  async function parseMOBI(buf, peek) {
     const dv = new DataView(buf);
     if (buf.byteLength < 100) throw new Error('Archivo MOBI no válido.');
     if (latin1(buf, 60, 8).indexOf('BOOK') !== 0 && latin1(buf, 60, 8).indexOf('TEXt') !== 0) throw new Error('No parece un archivo MOBI.');
@@ -751,6 +762,16 @@
         }
       }
     } catch (e) { /* sin portada */ }
+    if (peek) {
+      const pa = exth[100] ? decodeBytes(exth[100], 65001).replace(/\0/g, '').trim() : '';
+      let pt = fullName || '';
+      if (exth[503]) pt = decodeBytes(exth[503], 65001).replace(/\0/g, '').trim() || pt;
+      return {
+        format: 'mobi',
+        meta: { title: pt, author: pa, authors: pa ? [pa] : [], publisher: exth[101] ? decodeBytes(exth[101], 65001).replace(/\0/g, '') : '', year: '', pages: 0, isbn: exth[104] ? decodeBytes(exth[104], 65001).replace(/\0/g, '') : '', language: '', synopsis: exth[103] ? decodeBytes(exth[103], 65001).replace(/\0/g, '') : '', genre: '' },
+        coverBlob: coverBlob, content: null
+      };
+    }
 
     // el texto MOBI es HTML: convertir a capítulos
     const doc = parseHtml(html);
@@ -845,7 +866,7 @@
     memoir: 'Memorias', religion: 'Religión', philosophy: 'Filosofía', shortstory: 'Relatos', short_story: 'Relatos',
     epic: 'Épica', folklore: 'Folclore', drama: 'Teatro', dramatic_work: 'Teatro', computers: 'Informática'
   };
-  async function parseFB2(buf) {
+  async function parseFB2(buf, peek) {
     const u8 = new Uint8Array(buf);
     const head = latin1(buf, 0, 400);
     const encMatch = /<\?xml[^>]*encoding\s*=\s*["']([\w.-]+)["']/i.exec(head);
@@ -893,6 +914,12 @@
         }
       }
     } catch (e) { coverBlob = null; }
+    if (peek) return {
+      format: 'fb2',
+      meta: { title: title, author: authors.join(', '), authors: authors, publisher: publisher, year: year, pages: 0, isbn: isbn, language: lang, synopsis: synopsis,
+        genre: genres.length ? (FB2_GENRE[genres[0]] || genres[0].replace(/_/g, ' ')) : '' },
+      coverBlob: coverBlob, content: null
+    };
     // cuerpo principal (se ignoran las notas al pie y los comentarios)
     const bodies = allByLocal(doc, 'body').filter(function (b) { return !b.getAttribute('name'); });
     let html = '';
@@ -924,6 +951,27 @@
         case 'fb2': return await parseFB2(buf);
         default: throw new Error('Formato no compatible (.' + ext + '). Se admiten EPUB, PDF, CBZ/CBR, DOC/DOCX, MOBI y FB2.');
       }
+    },
+    /* Lectura ligera para la importación perezosa: sólo metadatos y portada.
+       El texto (content) no se extrae; se hará al abrir el libro. */
+    peek: async function (buf, fileName) {
+      const ext = (fileName.split('.').pop() || '').toLowerCase();
+      E.currentFileName = fileName;
+      let r;
+      switch (ext) {
+        case 'epub': r = await parseEPUB(buf, true); break;
+        case 'pdf': r = await parsePDF(buf); break;
+        case 'cbz': r = await parseCBZ(buf); break;
+        case 'cbr': r = await parseCBR(buf); break;
+        case 'docx': r = await parseDOCX(buf, true); break;
+        case 'doc': r = parseDOC(buf, true); break;
+        case 'mobi': r = await parseMOBI(buf, true); break;
+        case 'fb2': r = await parseFB2(buf, true); break;
+        default: throw new Error('Formato no compatible (.' + ext + '). Se admiten EPUB, PDF, CBZ/CBR, DOC/DOCX, MOBI y FB2.');
+      }
+      // en los formatos de texto el contenido no se guarda al indexar
+      if (r && r.content && r.content.type === 'reflow') r.content = null;
+      return r;
     },
     openPdfDoc: openPdfDoc,
     parseEPUB: parseEPUB,
