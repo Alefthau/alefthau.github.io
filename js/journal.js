@@ -26,10 +26,11 @@
         else items.sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
 
         root.className = 'screen list ' + (isJ ? 'diario' : 'notas');
-        root.innerHTML = E.chrome() +
-          '<div class="page-head"><div><h1 class="serif">' + (isJ ? 'Diario' : 'Notas') + '</h1><p class="hand">' + (isJ ? 'Lo que quieres recordar.' : 'Ideas, citas y listas.') + '</p></div>' +
-          '<div class="side"><button class="pill-btn" data-act="new">' + E.ic('plus') + (isJ ? 'Nueva entrada' : 'Nueva nota') + '</button></div></div>' +
-          '<div class="list-scroll" id="listScroll"></div>' + E.nav(isJ ? 'journal' : 'notes') + '<div class="home"></div>';
+        root.innerHTML = E.head({
+          left: E.headTitle(isJ ? 'Diario' : 'Notas'),
+          right: '<button class="pill-btn" data-act="new">' + E.ic('plus') + (isJ ? 'Nueva entrada' : 'Nueva nota') + '</button>'
+        }) +
+          '<div class="list-scroll" id="listScroll"></div>' + E.nav(isJ ? 'journal' : 'notes');
         const scroll = root.querySelector('#listScroll');
 
         if (!items.length) {
@@ -91,10 +92,11 @@
       let dirty = false, saveTimer = null, destroyed = false;
 
       root.className = 'screen editor';
-      root.innerHTML = E.chrome() +
-        '<div class="ed-head"><button class="round" data-act="back" aria-label="Volver">' + E.ic('chevL') + '</button>' +
-          '<div class="seg" id="edSeg"><button data-k="journal">Diario</button><button data-k="notes">Notas</button></div>' +
-          '<button class="done-btn" data-act="done">Listo</button></div>' +
+      root.innerHTML = E.head({
+        left: '<button class="round" data-act="back" aria-label="Volver">' + E.ic('chevL') + '</button>' + E.headTitle(kind === 'notes' ? 'Notas' : 'Diario'),
+        right: '<button class="done-btn" data-act="done">Listo</button>'
+      }) +
+        '<div class="ed-seg-row"><div class="seg" id="edSeg"><button data-k="journal">Diario</button><button data-k="notes">Notas</button></div></div>' +
         '<div class="entry">' +
           '<div class="date-row" id="edDateRow"><span class="pick" id="edDate"><span id="edDateTxt"></span><input type="date" id="edDateInp" aria-label="Fecha"></span><i></i><span class="t" id="edTime"></span></div>' +
           '<input class="e-title" id="edTitle" type="text" placeholder="Título" maxlength="120" autocomplete="off">' +
@@ -112,8 +114,7 @@
           '<button class="tb" data-cmd="chk" aria-label="Casilla de verificación">' + E.ic('checkbox') + '</button>' +
           '<button class="tb" data-cmd="rad" aria-label="Opción única">' + E.ic('radio') + '</button>' +
           '<button class="tb" data-cmd="tab" aria-label="Línea de datos">' + E.ic('tab') + '</button>' +
-        '</div>' +
-        '<div class="home"></div>';
+        '</div>';
 
       const $ = function (s) { return root.querySelector(s); };
       const rte = $('#edRte'), title = $('#edTitle'), dateTxt = $('#edDateTxt'), timeTxt = $('#edTime'), dateInp = $('#edDateInp');
