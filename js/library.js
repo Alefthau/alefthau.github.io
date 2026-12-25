@@ -136,17 +136,24 @@
 
       function openProfile() {
         const cur = (S.profile && S.profile.name) || '';
+        const nativeFolder = !!(E.Folder && E.Folder.available());
+        if (E.Folder) E.Folder.refresh();
         const sh = E.openSheet('<div class="sheet-head"><h2 class="serif">Tu perfil</h2><button class="close" data-close aria-label="Cerrar">' + E.ic('x') + '</button></div>' +
           '<p class="lead">Sólo se usa para saludarte en la librería. Se guarda en este dispositivo.</p>' +
           '<div class="field"><label for="pfName">¿Cómo te llamas?</label><input id="pfName" type="text" maxlength="24" placeholder="Tu nombre" value="' + E.esc(cur) + '"></div>' +
           '<div class="sheet-actions"><button class="btn btn-primary" id="pfSave">Guardar</button></div>' +
           '<div class="bk-sec"><h3 class="serif">Copia de seguridad</h3>' +
           '<p class="lead">Guarda en un archivo tu nombre, los datos de tus libros (valoración, estado, progreso, marcador y nota), el diario, las notas y los ajustes. Los archivos de los libros no se incluyen.</p>' +
-          '<button class="opt" data-bk="export"><span class="oi">' + E.ic('drive') + '</span><span class="ot"><b>Exportar copia de seguridad</b><small>' + (E.Backup && E.Backup.hasNativeSave() ? 'Guarda un archivo .estante en Descargas/Estante' : 'Descarga un archivo .estante con tus datos') + '</small></span></button>' +
+          '<button class="opt" data-bk="export"><span class="oi">' + E.ic('drive') + '</span><span class="ot"><b>Exportar copia de seguridad</b><small>' + (nativeFolder ? 'Guarda un archivo .estante en la carpeta elegida abajo (o en Descargas/Estante)' : (E.Backup && E.Backup.hasNativeSave() ? 'Guarda un archivo .estante en Descargas/Estante' : 'Descarga un archivo .estante con tus datos')) + '</small></span></button>' +
           '<button class="opt" data-bk="import"><span class="oi">' + E.ic('folder') + '</span><span class="ot"><b>Importar copia de seguridad</b><small>Restaura tus datos desde un archivo .estante o .json</small></span></button>' +
-          '</div><div class="sheet-foot"></div>');
+          '</div>' +
+          '<div class="bk-sec dl-sec"><h3 class="serif">Carpeta de copias y descargas</h3>' +
+          '<p class="lead">Elige una carpeta de tu móvil para guardar ahí las copias de seguridad y los libros que descargues de la nube. Desde aquí puedes abrirlos, activarlos o eliminarlos.</p>' +
+          '<div id="dlBox"></div></div>' +
+          '<div class="sheet-foot"></div>', { onClose: function () { if (E.Backup && E.Backup.onSaved === paintFolder) E.Backup.onSaved = null; } });
         if (!sh) return;
         const inp = sh.el.querySelector('#pfName');
+        const box = sh.el.querySelector('#dlBox');
         setTimeout(function () { inp.focus(); }, 60);
         function save() {
           const v = inp.value.trim();
@@ -156,10 +163,101 @@
         }
         sh.el.querySelector('#pfSave').addEventListener('click', save);
         inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') save(); });
+
+        function fmtWhen(ts) {
+          if (!ts) return '';
+          try { const d = new Date(ts); return d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' }).replace('.', ''); }
+          catch (e) { return ''; }
+        }
+        function isBackupName(n) { const e = String(n || '').split('.').pop().toLowerCase(); return e === 'estante' || e === 'json'; }
+        function isBookName(n) { const e = String(n || '').split('.').pop().toLowerCase(); return E.ACCEPT_EXT.indexOf(e) >= 0; }
+
+        function paintFolder() {
+          if (!box.isConnected) return;
+          if (!nativeFolder) {
+            box.innerHTML = '<p class="lead dl-web">Esta opción sólo está en la app Android. En el navegador, las copias de seguridad se descargan a la carpeta de descargas del navegador y los libros de la nube se leen sin guardarse en el móvil.</p>';
+            return;
+          }
+          const info = E.Folder.refresh();
+          let html = '<div class="dl-cur"><span class="dl-ic">' + E.ic('folder') + '</span>' +
+            '<span class="dl-txt"><b>' + (info.uri ? E.esc(info.name || 'Carpeta') : 'Sin carpeta elegida') + '</b><small>' +
+            (info.uri ? (info.enabled ? 'Aquí se guardan las copias y los libros de la nube' : 'Carpeta desactivada: no se guardará nada en ella') : 'Elige una carpeta de tu móvil') + '</small></span>' +
+            '<button class="btn btn-sm btn-ghost" id="dlPick">' + (info.uri ? 'Cambiar' : 'Elegir carpeta') + '</button></div>';
+          html += '<label class="dl-sw' + (info.uri ? '' : ' off') + '"><input type="checkbox" id="dlOn"' + (info.enabled ? ' checked' : '') + (info.uri ? '' : ' disabled') + '><span>Guardar las copias en esta carpeta</span></label>';
+          let files = [];
+          if (info.uri) files = E.Folder.list().filter(function (f) { return f && (isBackupName(f.name) || isBookName(f.name)); });
+          html += '<div class="dl-head"><span>Archivos creados</span><small>' + (info.uri ? files.length + ' ' + E.plural(files.length, 'archivo', 'archivos') : '') + '</small></div>';
+          if (!info.uri) {
+            html += '<p class="dl-empty">Elige una carpeta para ver aquí las copias y los libros descargados.</p>';
+          } else if (!files.length) {
+            html += '<p class="dl-empty">Todavía no hay archivos en esta carpeta. Aquí aparecerán las copias de seguridad que exportes y los libros que descargues de la nube.</p>';
+          } else {
+            files.sort(function (a, b) { return (b.modified || 0) - (a.modified || 0); });
+            html += '<div class="dl-list">' + files.map(function (f) {
+              const bk = isBackupName(f.name);
+              return '<div class="dl-row" data-uri="' + E.esc(f.uri || '') + '">' +
+                '<span class="dl-kind' + (bk ? ' bk' : '') + '">' + E.ic(bk ? 'drive' : 'bookopen') + '</span>' +
+                '<span class="dl-info"><b>' + E.esc(f.name || 'Archivo') + '</b><small>' + (bk ? 'Copia de seguridad' : 'Libro') + ' · ' + E.fmtBytes(f.size || 0) + (f.modified ? ' · ' + fmtWhen(f.modified) : '') + '</small></span>' +
+                '<button class="dl-act" data-dlopen="1">' + (bk ? 'Activar' : 'Abrir') + '</button>' +
+                '<button class="dl-del" data-dldel="1" aria-label="Eliminar archivo">' + E.ic('trash') + '</button></div>';
+            }).join('') + '</div>';
+          }
+          box.innerHTML = html;
+          const pick = box.querySelector('#dlPick');
+          if (pick) pick.addEventListener('click', async function () {
+            pick.disabled = true;
+            const res = await E.Folder.pick();
+            if (res && res.ok) {
+              E.Folder.setEnabled(true);
+              E.toast('Carpeta «' + (E.Folder.info().name || 'elegida') + '» lista para guardar copias y descargas', { ms: 4200 });
+            } else if (res && !res.canceled) E.toast((res && res.error) || 'No se pudo elegir la carpeta', { ms: 4200 });
+            paintFolder();
+          });
+          const on = box.querySelector('#dlOn');
+          if (on) on.addEventListener('change', function () {
+            E.Folder.setEnabled(on.checked);
+            paintFolder();
+            E.toast(on.checked ? 'Las copias se guardarán en esta carpeta' : 'La carpeta queda desactivada: las copias irán a Descargas/Estante', { ms: 3600 });
+          });
+          box.querySelectorAll('.dl-row').forEach(function (row) {
+            const uri = row.dataset.uri;
+            const entry = files.find(function (f) { return f.uri === uri; }) || { name: '', uri: uri };
+            const act = row.querySelector('[data-dlopen]');
+            if (act) act.addEventListener('click', async function () {
+              act.disabled = true;
+              const scr = E.screen ? E.screen() : null;
+              const esCopia = isBackupName(entry.name);
+              // una copia abre su propio cajón (combinar/reemplazar): no se tapa con el indicador de carga
+              if (scr && E.loading && !esCopia) E.loading(scr, 'Abriendo «' + (entry.name || 'libro') + '»…');
+              try {
+                sh.close();
+                await E.Folder.activate(entry);
+              } catch (e) {
+                E.toast((e && e.message) || 'No se pudo abrir el archivo', { ms: 5000 });
+              }
+              if (scr && E.stopLoading) E.stopLoading(scr);
+            });
+            const del = row.querySelector('[data-dldel]');
+            if (del) del.addEventListener('click', function () {
+              // la confirmación sustituye al cajón del perfil: al terminar se vuelve a abrir en la lista
+              function backToFolder() { openProfile(); const sb = document.querySelector('.sheet .sheet-body'); if (sb) sb.scrollTop = sb.scrollHeight; }
+              E.confirmSheet({ title: '¿Eliminar «' + (entry.name || 'archivo') + '»?', text: isBookName(entry.name) ? 'Se borrará de la carpeta. El libro seguirá en tu estantería, pero si venía de la nube habrá que volver a descargarlo para leerlo.' : 'Se borrará de la carpeta. Si es una copia de seguridad, tus datos actuales no cambian.', ok: 'Eliminar archivo', danger: true }).then(function (ok) {
+                if (!ok) { backToFolder(); return; }
+                const r = E.Folder.remove(uri);
+                if (r && r.ok) E.toast('«' + (entry.name || 'archivo') + '» eliminado', { ms: 3200 });
+                else E.toast((r && r.error) || 'No se pudo eliminar el archivo', { ms: 4200 });
+                backToFolder();
+              });
+            });
+          });
+        }
+        paintFolder();
+        E.Backup.onSaved = paintFolder;
+
         sh.el.querySelectorAll('[data-bk]').forEach(function (b) {
           b.addEventListener('click', function () {
             const k = b.dataset.bk;
-            if (k === 'export') { sh.close(); E.Backup.exportNow(); }
+            if (k === 'export') { E.Backup.exportNow().then(function () { if (nativeFolder) paintFolder(); }); }
             else if (k === 'import') { E.Backup.pickFile(); sh.close(); }
           });
         });
