@@ -1,5 +1,5 @@
 /* Estante · service worker (offline primero) */
-const VERSION = 'estante-v6';
+const VERSION = 'estante-v7';
 const SHELL = [
   './',
   './index.html',
@@ -37,6 +37,13 @@ const SHELL = [
   './js/files.js',
   './js/folders.js',
   './js/backup.js',
+  './js/demo/cartas.js',
+  './js/demo/casa.js',
+  './js/demo/cuaderno.js',
+  './js/demo/domingos.js',
+  './js/demo/faro.js',
+  './js/demo/sal.js',
+  './js/demo/taller.js',
   './js/icons.js',
   './js/journal.js',
   './js/library.js',
