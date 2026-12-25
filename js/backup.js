@@ -77,7 +77,9 @@
         rating: b.rating || 0, status: b.status || 'porleer', note: b.note || '',
         progress: b.progress || null, bookmark: b.bookmark || null,
         lastReadAt: b.lastReadAt || 0, addedAt: b.addedAt || 0, updatedAt: b.updatedAt || 0,
-        sourceId: b.sourceId || null, cover: null
+        sourceId: b.sourceId || null, cover: null,
+        // de dónde sale el archivo (nube) o cómo se llamaba en su carpeta; nunca el archivo en sí
+        ref: b.ref ? { kind: b.ref.kind === 'cloud' ? 'cloud' : 'local', url: b.ref.kind === 'cloud' ? (b.ref.url || '') : '', name: b.ref.name || b.fileName || '', path: b.ref.path || '', size: b.ref.size || 0 } : null
       };
       if (b.coverBlob) {
         if ((b.coverBlob.size || 0) <= COVER_MAX) {
@@ -159,8 +161,11 @@
       progress: (raw.progress && typeof raw.progress === 'object') ? raw.progress : null,
       bookmark: (raw.bookmark && typeof raw.bookmark === 'object') ? raw.bookmark : null,
       lastReadAt: num(raw.lastReadAt, 0), addedAt: num(raw.addedAt, 0), updatedAt: num(raw.updatedAt, 0),
-      sourceId: raw.sourceId ? str(raw.sourceId) : null
+      sourceId: raw.sourceId ? str(raw.sourceId) : null, ref: null
     };
+    if (raw.ref && typeof raw.ref === 'object' && raw.ref.kind === 'cloud' && raw.ref.url) {
+      b.ref = { kind: 'cloud', url: str(raw.ref.url), name: str(raw.ref.name) || b.fileName, headers: {} };
+    }
     let cover = null;
     if (typeof raw.cover === 'string' && raw.cover.indexOf('data:image/') === 0 && raw.cover.length <= COVER_MAX * 1.4 + 400) {
       cover = dataURLToBlob(raw.cover);
@@ -230,6 +235,7 @@
         const keepFile = cur.fileBlob || null;
         const keepContent = cur.content || null;
         const keepCover = cur.coverBlob || null;
+        const keepRef = cur.ref || b.ref || null;
         cur.fileName = b.fileName || cur.fileName;
         cur.fileSize = b.fileSize || cur.fileSize;
         cur.format = b.format || cur.format;
@@ -246,8 +252,9 @@
         cur.updatedAt = Date.now();
         cur.fileBlob = keepFile;
         cur.content = keepContent;
+        cur.ref = keepRef;
         if (!keepCover && c.cover) cur.coverBlob = c.cover;
-        cur.missing = !cur.fileBlob;
+        cur.missing = !cur.fileBlob && !cur.ref;
         await E.putBook(cur);
         res.books.updated++;
         if (cur.missing) res.books.noFile++;
@@ -256,13 +263,14 @@
           id: b.id || E.uid(), fileBlob: null, content: null, coverBlob: c.cover || null,
           addedAt: b.addedAt || Date.now(), updatedAt: b.updatedAt || Date.now(), missing: true
         });
-        // si el libro (mismo id o mismo nombre y tamaño) ya estaba en el móvil con su archivo, se le une
+        // si el libro (mismo id o mismo nombre y tamaño) ya estaba en el móvil con su archivo o su carpeta, se le une
         const local = prev.find(function (x) { return x.id === b.id; }) || prev.find(function (x) { return sameFile(x, b); });
-        if (local && local.fileBlob && local.content) {
-          nb.fileBlob = local.fileBlob;
-          nb.content = local.content;
+        if (local && (local.fileBlob || local.ref)) {
+          nb.fileBlob = local.fileBlob || null;
+          nb.content = local.content || null;
+          nb.ref = local.ref || nb.ref || null;
           if (local.coverBlob) { nb.coverBlob = local.coverBlob; nb._coverUrl = ''; }
-          nb.missing = false;
+          nb.missing = !nb.fileBlob && !nb.ref;
         }
         await E.putBook(nb);
         res.books.added++;
@@ -312,6 +320,14 @@
   /* Devuelve {ok, native, where} o {ok:false, error}. En el APK escribe el archivo la parte nativa
      (el WebView de Android no descarga blob:); en el navegador se descarga con <a download>. */
   E.Backup.saveText = function (name, text) {
+    // si el usuario eligió una carpeta de copias en la app Android, la copia se guarda ahí
+    if (E.Folder && E.Folder.ready()) {
+      try {
+        const r = E.Folder.saveBytes(name, new TextEncoder().encode(text));
+        if (r.ok) return { ok: true, native: true, folder: true, where: (E.Folder.info().name || 'carpeta') + '/' + r.name, uri: r.uri, size: r.size };
+        return { ok: false, error: r.error || 'La app no pudo guardar el archivo en la carpeta' };
+      } catch (e) { return { ok: false, error: (e && e.message) || 'No se pudo guardar el archivo' }; }
+    }
     if (hasNativeSave()) {
       try {
         const u8 = new TextEncoder().encode(text);
@@ -346,6 +362,7 @@
     if (!out.ok) { E.toast(out.error || 'No se pudo exportar la copia', { ms: 4600 }); return out; }
     const extra = r.stats.coversSkipped ? ' · ' + r.stats.coversSkipped + ' ' + plural(r.stats.coversSkipped, 'portada omitida', 'portadas omitidas') + ' por tamaño' : '';
     E.toast(out.native ? ('Copia guardada en ' + out.where + ' · ' + parts) : ('Copia descargada: ' + name + ' · ' + parts + extra), { ms: 6500 });
+    if (E.Backup.onSaved) { try { E.Backup.onSaved(out); } catch (e) { /* nada */ } }
     return out;
   };
 
@@ -380,6 +397,11 @@
     let text;
     try { text = await readText(file); }
     catch (e) { E.toast('No se pudo leer el archivo', { ms: 4200 }); return null; }
+    return await E.Backup.importText(text, file && file.name);
+  };
+
+  /* Importa una copia que ya está en texto (por ejemplo, un archivo de la carpeta de copias). */
+  E.Backup.importText = async function (text, fileName) {
     let data;
     try { data = E.Backup.parse(text); }
     catch (e) { E.toast(e.message || 'El archivo no es válido', { ms: 5000 }); return null; }
@@ -419,7 +441,7 @@
     }
     if (scr && E.stopLoading) E.stopLoading(scr);
     if (E.Router && E.Router.cur) { try { E.Router.refresh(); } catch (e) { /* nada */ } }
-    E.Backup.showResult(res, data, file && file.name);
+    E.Backup.showResult(res, data, fileName);
     return res;
   };
 
