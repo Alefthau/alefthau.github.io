@@ -24,6 +24,7 @@
     if (b.year) parts.push(E.esc(b.year));
     parts.push(E.FORMAT_LABEL[b.format] || (b.format || '').toUpperCase());
     if (b.fileSize) parts.push(E.fmtBytes(b.fileSize));
+    if (b.ref && b.ref.kind === 'cloud') parts.push(b.ref.provider === 'drive' ? 'Google Drive' : b.ref.provider === 'box' ? 'Box' : 'En la nube');
     const pg = pagesOf(b);
     if (pg) parts.push(pg + ' ' + E.plural(pg, 'pág.', 'págs.'));
     return parts.join(' · ');
