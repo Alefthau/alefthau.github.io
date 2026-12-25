@@ -179,6 +179,8 @@
       settings: false
     };
 
+    // copia de la estantería actual: al reemplazar, los archivos que ya están en el móvil se conservan
+    const prev = (E.S.books || []).slice();
     if (mode === 'replace') {
       for (const st of ['books', 'journal', 'notes', 'sources']) await E.DB.clear(st);
       E.S.books = []; E.S.journal = []; E.S.notes = []; E.S.sources = [];
@@ -254,9 +256,17 @@
           id: b.id || E.uid(), fileBlob: null, content: null, coverBlob: c.cover || null,
           addedAt: b.addedAt || Date.now(), updatedAt: b.updatedAt || Date.now(), missing: true
         });
+        // si el libro (mismo id o mismo nombre y tamaño) ya estaba en el móvil con su archivo, se le une
+        const local = prev.find(function (x) { return x.id === b.id; }) || prev.find(function (x) { return sameFile(x, b); });
+        if (local && local.fileBlob && local.content) {
+          nb.fileBlob = local.fileBlob;
+          nb.content = local.content;
+          if (local.coverBlob) { nb.coverBlob = local.coverBlob; nb._coverUrl = ''; }
+          nb.missing = false;
+        }
         await E.putBook(nb);
         res.books.added++;
-        res.books.noFile++;
+        if (nb.missing) res.books.noFile++;
       }
     }
 
@@ -362,7 +372,7 @@
   function fmtWhen(ts) {
     if (!ts) return 'sin fecha';
     const d = new Date(ts);
-    try { return E.fmtDateLong(E.isoDate(d)) + ' de ' + d.getFullYear(); }
+    try { const s = E.fmtDateLong(E.isoDate(d)); return s.charAt(0).toLowerCase() + s.slice(1) + ' de ' + d.getFullYear(); }
     catch (e) { return E.isoDate(d); }
   }
 
@@ -416,7 +426,8 @@
   E.Backup.showResult = function (res, data, fileName) {
     const b = res.books, j = res.journal, n = res.notes, s = res.sources;
     function row(label, total, detail) {
-      return '<div class="bk-row"><span class="bk-num">' + total + '</span><span class="bk-lab"><b>' + label + '</b>' + (detail ? '<small>' + detail + '</small>' : '') + '</span></div>';
+      const lab = label.charAt(0).toUpperCase() + label.slice(1);
+      return '<div class="bk-row"><span class="bk-num">' + total + '</span><span class="bk-lab"><b>' + lab + '</b>' + (detail ? '<small>' + detail + '</small>' : '') + '</span></div>';
     }
     function det(a, u, la, lu) {
       const p = [];
