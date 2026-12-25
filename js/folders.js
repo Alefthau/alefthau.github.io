@@ -31,12 +31,16 @@
     // si el libro ya tiene archivo, no se vuelve a importar; si viene de una copia de seguridad y aún no lo tiene, se le une
     if (dup && dup.fileBlob && dup.content) return { status: 'dup', book: dup };
     const relink = !!dup;
-    const buf = await file.arrayBuffer();
     let res;
-    try {
-      res = await E.Parsers.parse(buf, file.name);
-    } catch (e) {
-      return { status: 'error', error: (e && e.message) || 'No se pudo leer el archivo.' };
+    if (opts.parsed) {
+      res = opts.parsed; // ya leído por quien llama (siembra de los libros de ejemplo)
+    } else {
+      const buf = await file.arrayBuffer();
+      try {
+        res = await E.Parsers.parse(buf, file.name);
+      } catch (e) {
+        return { status: 'error', error: (e && e.message) || 'No se pudo leer el archivo.' };
+      }
     }
     const meta = res.meta || {};
     const now = Date.now();
