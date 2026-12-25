@@ -1,0 +1,412 @@
+/* Estante · Carpetas (importar desde el móvil, URL o WebDAV) */
+(function () {
+  'use strict';
+  const E = window.Estante;
+  E.Screens = E.Screens || {};
+
+  const MIME_EXT = {
+    'application/epub+zip': 'epub', 'application/pdf': 'pdf',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx', 'application/msword': 'doc',
+    'application/x-mobipocket-ebook': 'mobi', 'application/vnd.comicbook+zip': 'cbz', 'application/x-cbr': 'cbr', 'application/vnd.comicbook-rar': 'cbr',
+    'application/zip': 'cbz', 'application/x-zip-compressed': 'cbz',
+    'application/x-fictionbook+xml': 'fb2', 'application/x-fictionbook': 'fb2'
+  };
+  const MIME = { epub: 'application/epub+zip', pdf: 'application/pdf', cbz: 'application/vnd.comicbook+zip', cbr: 'application/x-cbr', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', doc: 'application/msword', mobi: 'application/x-mobipocket-ebook', fb2: 'application/x-fictionbook+xml' };
+
+  function extOf(name) { return (String(name || '').split('.').pop() || '').toLowerCase(); }
+  function stripExt(name) { return String(name || '').replace(/\.[^.]+$/, ''); }
+  function guessExt(name, type) {
+    const e = extOf(name);
+    if (E.ACCEPT_EXT.indexOf(e) >= 0) return e;
+    return MIME_EXT[String(type || '').split(';')[0].trim().toLowerCase()] || '';
+  }
+  function b64(s) { return btoa(unescape(encodeURIComponent(s))); }
+
+  /* ---------- importar un archivo ---------- */
+  E.importBookFile = async function (file, opts) {
+    opts = opts || {};
+    const ext = extOf(file.name);
+    if (E.ACCEPT_EXT.indexOf(ext) < 0) return { status: 'error', error: 'Formato no admitido (.' + (ext || '?') + '). Se admiten EPUB, PDF, CBZ, CBR, DOC, DOCX, MOBI y FB2.' };
+    const dup = E.S.books.find(function (b) { return b.fileName === file.name && b.fileSize === file.size; });
+    if (dup) return { status: 'dup', book: dup };
+    const buf = await file.arrayBuffer();
+    let res;
+    try {
+      res = await E.Parsers.parse(buf, file.name);
+    } catch (e) {
+      return { status: 'error', error: (e && e.message) || 'No se pudo leer el archivo.' };
+    }
+    const meta = res.meta || {};
+    const now = Date.now();
+    const book = {
+      id: E.uid(), fileName: file.name, fileSize: file.size, format: res.format,
+      title: (meta.title || '').trim() || stripExt(file.name), author: (meta.author || '').trim(), authors: meta.authors || [],
+      publisher: meta.publisher || '', year: meta.year || '', isbn: meta.isbn || '', language: meta.language || '',
+      synopsis: meta.synopsis || '', genre: meta.genre || '', meta: { pages: meta.pages || 0 },
+      coverBlob: res.coverBlob || null, content: res.content, fileBlob: file,
+      rating: 0, status: 'porleer', note: '', progress: null,
+      addedAt: now, updatedAt: now, sourceId: opts.sourceId || null
+    };
+    await E.putBook(book);
+    return { status: 'ok', book: book };
+  };
+
+  /* ---------- importar varios ---------- */
+  E.importFiles = async function (files, opts) {
+    opts = opts || {};
+    files = Array.prototype.slice.call(files || []);
+    const scr = E.screen();
+    const out = { ok: [], dup: [], errors: [] };
+    for (let i = 0; i < files.length; i++) {
+      let f = files[i];
+      const label = opts.folder
+        ? 'Importando ' + (i + 1) + ' de ' + files.length + ' · «' + f.name + '»'
+        : 'Importando «' + f.name + '»' + (files.length > 1 ? ' · ' + (i + 1) + ' de ' + files.length : '');
+      if (scr) E.loading(scr, label + '…', files.length > 1 ? i / files.length : null);
+      await E.sleep(20);
+      try {
+        if (opts.load) {
+          // la carpeta nativa se lee archivo a archivo para no llenar la memoria
+          const loaded = await opts.load(f, i);
+          if (!loaded) throw new Error('No se pudo leer el archivo.');
+          f = loaded;
+        }
+        const r = await E.importBookFile(f, opts);
+        if (r.status === 'ok') out.ok.push(r.book);
+        else if (r.status === 'dup') out.dup.push(r.book);
+        else out.errors.push({ name: f.name, msg: r.error });
+      } catch (e) { out.errors.push({ name: f.name, msg: (e && e.message) || 'Error inesperado al leer el archivo.' }); }
+    }
+    if (scr) E.stopLoading(scr);
+    if (opts.onDone) { try { opts.onDone(); } catch (e) { /* seguimos */ } }
+    if (opts.folder) {
+      // resumen de carpeta: cuántos libros había y cuántos se añadieron
+      const added = out.ok.length, dup = out.dup.length, err = out.errors.length;
+      let msg = files.length + ' ' + E.plural(files.length, 'libro encontrado', 'libros encontrados') + ' en la carpeta: ' +
+        added + ' ' + E.plural(added, 'añadido', 'añadidos');
+      if (dup) msg += ', ' + dup + ' ya ' + E.plural(dup, 'estaba', 'estaban');
+      if (err) msg += ', ' + err + ' con error';
+      E.toast(msg, added ? { action: 'Ver', ms: 5500, onAction: function () { E.Router.tab('library'); } } : { ms: 5000 });
+      if (out.errors.length) showErrors(out.errors);
+      return out;
+    }
+    // resumen
+    if (out.ok.length === 1 && !out.errors.length && !out.dup.length) {
+      E.toast('«' + out.ok[0].title + '» añadido a tu estantería', { action: 'Ver', ms: 4500, onAction: function () { E.Router.go('ficha', { id: out.ok[0].id }); } });
+    } else if (out.ok.length > 1) {
+      E.toast(out.ok.length + ' libros añadidos a tu estantería', { action: 'Ver', ms: 4500, onAction: function () { E.Router.tab('library'); } });
+    } else if (out.dup.length && !out.errors.length && !out.ok.length) {
+      E.toast('«' + out.dup[0].title + '» ya estaba en tu estantería');
+    }
+    if (out.errors.length) showErrors(out.errors);
+    return out;
+  };
+
+  function showErrors(errs) {
+    const sh = E.openSheet('<div class="sheet-head"><h2 class="serif">' + (errs.length === 1 ? 'No se pudo añadir el archivo' : 'Algunos archivos no se pudieron añadir') + '</h2><button class="close" data-close aria-label="Cerrar">' + E.ic('x') + '</button></div>' +
+      '<div style="margin-top:8px">' + errs.map(function (e) {
+        return '<div class="err-row"><b>' + E.esc(e.name) + '</b><span>' + E.esc(e.msg) + '</span></div>';
+      }).join('') + '</div>' +
+      '<div class="sheet-actions"><button class="btn btn-ghost" data-close>Entendido</button></div><div class="sheet-foot"></div>');
+    if (!sh) return;
+    sh.el.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', function () { sh.close(); }); });
+  }
+
+  /* ---------- fuentes de nube ---------- */
+  const CLOUD = [
+    ['Google Drive', 'drive', 'Conecta tu cuenta de Google'],
+    ['Dropbox', 'cloud', 'Conecta tu cuenta de Dropbox'],
+    ['OneDrive', 'cloud', 'Conecta tu cuenta de Microsoft']
+  ];
+
+  async function fetchBookFromUrl(url, name, headers, sourceId) {
+    let r;
+    try { r = await fetch(url, { headers: headers || {} }); }
+    catch (e) { throw new Error('No se pudo descargar (el servidor no permite descargas desde otra web o no hay conexión).'); }
+    if (!r.ok) throw new Error('El servidor respondió ' + r.status + '.');
+    const blob = await r.blob();
+    let fname = name || decodeURIComponent((url.split('?')[0].split('#')[0].split('/').pop() || 'libro'));
+    let ext = guessExt(fname, blob.type);
+    if (E.ACCEPT_EXT.indexOf(extOf(fname)) < 0) { if (ext) fname = fname + '.' + ext; }
+    if (E.ACCEPT_EXT.indexOf(extOf(fname)) < 0) throw new Error('La dirección no apunta a un formato admitido (EPUB, PDF, CBZ/CBR, DOC/DOCX, MOBI o FB2).');
+    const file = new File([blob], fname, { type: blob.type || MIME[ext] || 'application/octet-stream' });
+    return await E.importBookFile(file, { sourceId: sourceId });
+  }
+
+  async function davList(url, user, pass) {
+    const headers = { 'Depth': '1', 'Content-Type': 'application/xml; charset=utf-8' };
+    if (user) headers['Authorization'] = 'Basic ' + b64(user + ':' + (pass || ''));
+    let r;
+    try {
+      r = await fetch(url, { method: 'PROPFIND', headers: headers, body: '<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:displayname/><d:resourcetype/><d:getcontentlength/></d:prop></d:propfind>' });
+    } catch (e) { throw new Error('No se pudo conectar con el servidor WebDAV (sin conexión o sin permiso de otro origen).'); }
+    if (r.status === 401 || r.status === 403) throw new Error('El servidor WebDAV rechazó el usuario o la contraseña (' + r.status + ').');
+    if (r.status !== 207 && !r.ok) throw new Error('El servidor WebDAV respondió ' + r.status + '.');
+    const text = await r.text();
+    const xml = new DOMParser().parseFromString(text, 'application/xml');
+    const resp = Array.prototype.slice.call(xml.getElementsByTagNameNS('DAV:', 'response'));
+    const out = [];
+    resp.forEach(function (n) {
+      const hrefEl = n.getElementsByTagNameNS('DAV:', 'href')[0];
+      if (!hrefEl) return;
+      let href = hrefEl.textContent.trim();
+      let abs; try { abs = new URL(href, url).href; } catch (e) { return; }
+      if (E.ACCEPT_EXT.indexOf(extOf(decodeURIComponent(abs))) < 0) return;
+      let name = decodeURIComponent(abs.split('?')[0].split('/').pop() || 'libro');
+      out.push({ url: abs, name: name });
+    });
+    return out;
+  }
+
+  /* ---------- puente con la app Android: selector nativo de carpeta ---------- */
+  function isBookFile(name) { return E.ACCEPT_EXT.indexOf(extOf(name)) >= 0; }
+  function hasNativeFolder() { return !!(window.EstanteAndroid && typeof window.EstanteAndroid.pickFolder === 'function'); }
+  const NATIVE_CHUNK = 256 * 1024;
+  let folderWait = null;
+  // La app Android llama aquí cuando ha terminado de recorrer la carpeta elegida
+  // (incluidas todas sus subcarpetas): {ok, canceled, folder, files:[{name, path, size}], error}
+  window.__estanteFolderPicked = function (res) {
+    const w = folderWait; folderWait = null;
+    if (typeof res === 'string') { try { res = JSON.parse(res); } catch (e) { res = { ok: false, error: 'Respuesta no válida del selector de carpetas' }; } }
+    if (w) w(res || { ok: false, error: 'El selector de carpetas no respondió' });
+  };
+  function nativePickFolder() {
+    return new Promise(function (resolve) {
+      folderWait = resolve;
+      try { window.EstanteAndroid.pickFolder(); }
+      catch (e) { folderWait = null; resolve({ ok: false, error: (e && e.message) || 'No se pudo abrir el selector de carpetas' }); }
+    });
+  }
+  function b64ToBytes(s) {
+    const bin = atob(s), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return u8;
+  }
+  // Lee un archivo de la carpeta elegida por trozos (base64) y lo convierte en File
+  function readNativeFile(index, info) {
+    const parts = [];
+    let offset = 0;
+    for (let guard = 0; guard < 20000; guard++) {
+      const chunk = window.EstanteAndroid.readChunk(index, offset, NATIVE_CHUNK);
+      if (!chunk) break;
+      const u8 = b64ToBytes(chunk);
+      if (!u8.length) break;
+      parts.push(u8);
+      offset += u8.length;
+      if (u8.length < NATIVE_CHUNK) break;
+    }
+    if (!parts.length && info && info.size > 0) return null;
+    return new File(parts, info.name, { type: MIME[extOf(info.name)] || 'application/octet-stream' });
+  }
+
+  /* ---------- pantalla Carpetas ---------- */
+  E.Screens.folders = {
+    render: function (root) {
+      root.className = 'screen list carpetas';
+      root.innerHTML = E.chrome() +
+        '<div class="page-head"><div><h1 class="serif">Carpetas</h1><p class="hand">Tus libros, donde estén.</p></div>' +
+        '<div class="side"><button class="round-btn" data-act="addsrc" aria-label="Añadir dirección">' + E.ic('plus') + '</button></div></div>' +
+        '<div class="list-scroll" id="fScroll"></div>' + E.nav('folders') + '<div class="home"></div>' +
+        '<input type="file" id="fInput" multiple accept="' + E.ACCEPT_ATTR + '" hidden>' +
+        '<input type="file" id="fDir" webkitdirectory directory multiple hidden>';
+
+      const scroll = root.querySelector('#fScroll');
+      const fInput = root.querySelector('#fInput'), fDir = root.querySelector('#fDir');
+
+      function paint() {
+        const books = E.S.books.slice().sort(function (a, b) { return (b.addedAt || 0) - (a.addedAt || 0); });
+        let html = '<div class="drop" id="fDrop"><div class="dic">' + E.ic('folder') + '</div><b>Añade libros a tu estantería</b>' +
+          '<small>EPUB · PDF · CBZ y CBR · DOC y DOCX · MOBI · FB2</small>' +
+          '<small style="display:block;margin-top:3px">Si eliges una carpeta, se añaden también los libros de sus subcarpetas.</small>' +
+          '<div class="rowbtns"><button class="btn btn-primary" data-act="pick">' + E.ic('plus') + 'Elegir archivos</button><button class="btn btn-ghost" data-act="dir">' + E.ic('folder') + 'Elegir carpeta</button></div></div>';
+
+        html += '<div class="sec-title"><h2>Fuentes</h2><small>' + (1 + E.S.sources.length) + ' activas</small></div>';
+        html += '<div class="src"><div class="si">' + E.ic('note') + '</div><div class="stxt"><b>Este móvil</b><small>Lo que añades desde el dispositivo</small></div><span class="tagstate">Activa</span></div>';
+        E.S.sources.forEach(function (s) {
+          html += '<div class="src" data-src="' + s.id + '"><div class="si">' + E.ic(s.type === 'webdav' ? 'folder' : 'globe') + '</div><div class="stxt"><b>' + E.esc(s.name || s.url) + '</b><small>' + E.esc(s.type === 'webdav' ? 'WebDAV · ' : 'URL · ') + E.esc(s.url) + '</small></div><span class="tagstate">' + (s.lastCount ? s.lastCount + ' libros' : 'Conectada') + '</span><button class="moreb" data-srcmore="' + s.id + '" aria-label="Opciones de la fuente">' + E.ic('more') + '</button></div>';
+        });
+        CLOUD.forEach(function (c) {
+          html += '<div class="src soon"><div class="si">' + E.ic(c[1]) + '</div><div class="stxt"><b>' + c[0] + '</b><small>' + c[2] + '</small></div><span class="soon-tag">Próximamente</span></div>';
+        });
+        html += '<button class="src add-src" data-act="addsrc"><div class="si">' + E.ic('plus') + '</div><div class="stxt"><b>Añadir una dirección</b><small>Un EPUB o PDF por URL, o un catálogo WebDAV</small></div>' + E.ic('chevR') + '</button>';
+
+        html += '<div class="sec-title"><h2>En tu estantería</h2><small>' + books.length + ' ' + E.plural(books.length, 'libro', 'libros') + '</small></div>';
+        if (!books.length) {
+          html += '<div class="empty-list" style="padding:18px 10px"><p>Todavía no has añadido ningún libro.</p></div>';
+        } else {
+          html += '<div class="imp-list">' + books.map(function (b) {
+            return '<div class="imp-row" data-book="' + b.id + '">' + E.coverHTML(b) +
+              '<div class="it"><b>' + E.esc(b.title) + '</b><small><span class="fmt">' + (E.FORMAT_LABEL[b.format] || b.format) + '</span>' + E.fmtBytes(b.fileSize || 0) + ' · ' + E.esc(b.author || 'Sin autor') + '</small></div>' +
+              '<button class="delb" data-del="' + b.id + '" aria-label="Eliminar libro">' + E.ic('trash') + '</button></div>';
+          }).join('') + '</div>';
+        }
+        scroll.innerHTML = html;
+      }
+
+      async function importPicked(fileList) {
+        if (!fileList || !fileList.length) return;
+        await E.importFiles(fileList);
+        paint();
+      }
+
+      fInput.addEventListener('change', function () { importPicked(fInput.files).then(function () { fInput.value = ''; }); });
+      // Navegador: <input webkitdirectory> ya entrega los archivos de todas las subcarpetas
+      fDir.addEventListener('change', async function () {
+        const all = Array.prototype.slice.call(fDir.files || []);
+        fDir.value = '';
+        if (!all.length) return;
+        const books = all.filter(function (f) { return isBookFile(f.name); });
+        if (!books.length) { E.toast('No se encontraron libros en esa carpeta ni en sus subcarpetas', { ms: 4200 }); return; }
+        await E.importFiles(books, { folder: true });
+        paint();
+      });
+
+      // App Android: selector nativo de carpeta + recorrido recursivo con DocumentsContract
+      async function pickFolderNative() {
+        const scr = E.screen();
+        if (scr) E.loading(scr, 'Buscando libros en la carpeta y sus subcarpetas…');
+        const res = await nativePickFolder();
+        if (scr) E.stopLoading(scr);
+        if (!res || !res.ok) {
+          if (res && res.canceled) return; // el usuario cerró el selector
+          E.toast((res && res.error) || 'No se pudo leer la carpeta');
+          return;
+        }
+        const list = (res.files || []).map(function (f, idx) { return { name: f.name, path: f.path, size: f.size || 0, _i: idx }; })
+          .filter(function (f) { return isBookFile(f.name); });
+        if (!list.length) {
+          try { window.EstanteAndroid.closeFolder && window.EstanteAndroid.closeFolder(); } catch (e) { /* seguimos */ }
+          E.toast('No se encontraron libros en esa carpeta ni en sus subcarpetas', { ms: 4200 });
+          return;
+        }
+        await E.importFiles(list, {
+          folder: true,
+          load: function (info) { return readNativeFile(info._i, info); },
+          onDone: function () { try { window.EstanteAndroid.closeFolder && window.EstanteAndroid.closeFolder(); } catch (e) { /* seguimos */ } }
+        });
+        paint();
+      }
+
+      function openAddSource() {
+        const sh = E.openSheet('<div class="sheet-head"><h2 class="serif">Añadir una dirección</h2><button class="close" data-close aria-label="Cerrar">' + E.ic('x') + '</button></div>' +
+          '<p class="lead">Puedes enlazar un archivo suelto (EPUB, PDF, CBZ…) o un catálogo WebDAV. La dirección se guarda en tu móvil.</p>' +
+          '<div class="field"><label for="srName">Nombre (opcional)</label><input id="srName" type="text" placeholder="Mi biblioteca"></div>' +
+          '<div class="field"><label for="srUrl">Dirección</label><input id="srUrl" type="url" inputmode="url" placeholder="https://…"></div>' +
+          '<div class="field"><label for="srType">Tipo</label><select id="srType"><option value="url">Archivo por URL directa</option><option value="webdav">Carpeta WebDAV (PROPFIND)</option></select></div>' +
+          '<div class="field"><label for="srUser">Usuario (sólo WebDAV, opcional)</label><input id="srUser" type="text" autocomplete="off"></div>' +
+          '<div class="field"><label for="srPass">Contraseña (sólo WebDAV, opcional)</label><input id="srPass" type="password" autocomplete="off"></div>' +
+          '<div class="sheet-actions"><button class="btn btn-primary" id="srGo">Conectar e importar</button></div><div class="sheet-foot"></div>');
+        if (!sh) return;
+        sh.el.querySelector('#srGo').addEventListener('click', async function () {
+          const btn = sh.el.querySelector('#srGo');
+          const name = sh.el.querySelector('#srName').value.trim();
+          let url = sh.el.querySelector('#srUrl').value.trim();
+          const type = sh.el.querySelector('#srType').value;
+          const user = sh.el.querySelector('#srUser').value, pass = sh.el.querySelector('#srPass').value;
+          if (!/^https?:\/\//i.test(url)) { E.toast('Escribe una dirección que empiece por http:// o https://'); return; }
+          btn.disabled = true; btn.textContent = 'Conectando…';
+          try {
+            const src = { id: E.uid(), type: type, name: name || (type === 'webdav' ? 'WebDAV' : decodeURIComponent(url.split('/').pop() || url)), url: url, user: user, pass: pass, addedAt: Date.now() };
+            let count = 0, lastErr = null;
+            if (type === 'url') {
+              const r = await fetchBookFromUrl(url, null, null, src.id);
+              if (r.status === 'ok') count = 1; else if (r.status === 'dup') count = 1; else lastErr = r.error;
+            } else {
+              const list = await davList(url, user, pass);
+              if (!list.length) throw new Error('La carpeta WebDAV no contiene libros en formatos admitidos.');
+              for (let i = 0; i < list.length; i++) {
+                const h = user ? { Authorization: 'Basic ' + b64(user + ':' + (pass || '')) } : {};
+                try { const r = await fetchBookFromUrl(list[i].url, list[i].name, h, src.id); if (r.status === 'ok' || r.status === 'dup') count++; } catch (e) { lastErr = e.message; }
+              }
+            }
+            src.lastCount = count;
+            await E.saveSource(src);
+            sh.close(); paint();
+            E.toast(count ? (count === 1 ? '1 libro importado de la fuente' : count + ' libros importados de la fuente') : 'No se importó ningún libro' + (lastErr ? ': ' + lastErr : ''));
+          } catch (err) {
+            btn.disabled = false; btn.textContent = 'Conectar e importar';
+            E.toast((err && err.message) || 'No se pudo conectar con la dirección');
+          }
+        });
+      }
+
+      function openSource(id) {
+        const s = E.S.sources.find(function (x) { return x.id === id; }); if (!s) return;
+        const sh = E.openSheet('<div class="sheet-head"><h2 class="serif">' + E.esc(s.name || s.url) + '</h2><button class="close" data-close aria-label="Cerrar">' + E.ic('x') + '</button></div>' +
+          '<p class="lead" style="word-break:break-all">' + E.esc(s.url) + '</p>' +
+          '<div style="margin-top:6px"><button class="opt" data-s="re"><span class="oi">' + E.ic('globe') + '</span><span class="ot"><b>Volver a importar</b><small>Busca libros nuevos en esta fuente</small></span></button>' +
+          '<button class="opt" data-s="del"><span class="oi" style="background:#F6DED4;color:var(--red)">' + E.ic('trash') + '</span><span class="ot"><b style="color:var(--red)">Eliminar fuente</b><small>Los libros ya importados se quedan en tu estantería</small></span></button></div><div class="sheet-foot"></div>');
+        if (!sh) return;
+        sh.el.querySelectorAll('[data-s]').forEach(function (b) {
+          b.addEventListener('click', async function () {
+            sh.close();
+            if (b.dataset.s === 'del') { await E.removeSource(s.id); paint(); E.toast('Fuente eliminada'); return; }
+            E.toast('Buscando libros nuevos…');
+            try {
+              let count = 0;
+              if (s.type === 'url') { const r = await fetchBookFromUrl(s.url, null, null, s.id); if (r.status === 'ok') count = 1; }
+              else {
+                const list = await davList(s.url, s.user, s.pass);
+                for (let i = 0; i < list.length; i++) {
+                  const h = s.user ? { Authorization: 'Basic ' + b64(s.user + ':' + (s.pass || '')) } : {};
+                  try { const r = await fetchBookFromUrl(list[i].url, list[i].name, h, s.id); if (r.status === 'ok') count++; } catch (e) { /* seguimos */ }
+                }
+              }
+              s.lastCount = count; await E.saveSource(s); paint();
+              E.toast(count ? count + ' ' + E.plural(count, 'libro nuevo', 'libros nuevos') : 'No hay libros nuevos en esta fuente');
+            } catch (err) { E.toast((err && err.message) || 'No se pudo conectar'); }
+          });
+        });
+      }
+
+      function confirmDel(id) {
+        const b = E.getBook(id); if (!b) return;
+        E.confirmSheet({ title: '¿Eliminar «' + b.title + '»?', text: 'Se borrará de tu estantería con su progreso de lectura, tu nota y tu valoración.', ok: 'Eliminar libro', danger: true }).then(function (ok) {
+          if (!ok) return;
+          const copy = b;
+          E.deleteBook(id).then(function () {
+            paint();
+            E.toast('«' + copy.title + '» eliminado', { action: 'Deshacer', ms: 6000, onAction: function () { E.putBook(copy).then(paint); } });
+          });
+        });
+      }
+
+      root.addEventListener('click', function (e) {
+        const del = e.target.closest('[data-del]');
+        if (del) { confirmDel(del.dataset.del); return; }
+        const more = e.target.closest('[data-srcmore]');
+        if (more) { openSource(more.dataset.srcmore); return; }
+        const soon = e.target.closest('.src.soon');
+        if (soon) {
+          const nm = soon.querySelector('b').textContent;
+          E.openSheet('<div class="sheet-head"><h2 class="serif">' + E.esc(nm) + '</h2><button class="close" data-close aria-label="Cerrar">' + E.ic('x') + '</button></div>' +
+            '<p class="lead">Para leer desde ' + E.esc(nm) + ' hace falta iniciar sesión con tu cuenta (OAuth) y una clave de aplicación propia. Esta copia de Estante no la trae configurada, así que la conexión con ' + E.esc(nm) + ' todavía no está disponible.</p>' +
+            '<p class="lead">Mientras tanto puedes añadir libros desde la carpeta de tu móvil, por URL directa o por WebDAV (Nextcloud, ownCloud y similares).</p>' +
+            '<div class="sheet-actions"><button class="btn btn-ghost" data-close>Entendido</button></div><div class="sheet-foot"></div>');
+          return;
+        }
+        const row = e.target.closest('[data-book]');
+        if (row) { E.Router.go('ficha', { id: row.dataset.book }); return; }
+        const act = e.target.closest('[data-act]');
+        if (!act) return;
+        if (act.dataset.act === 'pick') fInput.click();
+        else if (act.dataset.act === 'dir') { if (hasNativeFolder()) pickFolderNative(); else fDir.click(); }
+        else if (act.dataset.act === 'addsrc') openAddSource();
+      });
+
+      // arrastrar y soltar
+      scroll.addEventListener('dragover', function (e) { e.preventDefault(); const d = root.querySelector('#fDrop'); if (d) d.classList.add('over'); });
+      scroll.addEventListener('dragleave', function (e) { const d = root.querySelector('#fDrop'); if (d) d.classList.remove('over'); });
+      scroll.addEventListener('drop', function (e) {
+        e.preventDefault();
+        const d = root.querySelector('#fDrop'); if (d) d.classList.remove('over');
+        const files = Array.prototype.slice.call((e.dataTransfer && e.dataTransfer.files) || []);
+        if (files.length) importPicked(files);
+      });
+
+      E.bindNav(root, function (n) { E.Router.tab(n); });
+      paint();
+      return { onShow: paint, destroy: function () {} };
+    }
+  };
+})();
