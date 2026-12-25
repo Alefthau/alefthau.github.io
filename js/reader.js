@@ -13,14 +13,21 @@
   function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
   function raf(fn) { return requestAnimationFrame(fn); }
 
-  E.openReader = function (id) { E.Router.go('reader', { id: id }); };
+  E.openReader = function (id) {
+    const b = E.getBook(id);
+    if (b && !b.content) {
+      E.toast('«' + (b.title || 'Este libro') + '» aún no tiene archivo en este móvil. Añádelo de nuevo (mismo nombre y tamaño) y se unirá a su ficha.', { action: 'Ir a Carpetas', ms: 5600, onAction: function () { E.Router.tab('folders'); } });
+      return;
+    }
+    E.Router.go('reader', { id: id });
+  };
 
   E.Screens.reader = {
     render: function (root, params) {
       const book = E.getBook(params.id);
       if (!book) { E.toast('Ese libro ya no está en tu estantería'); E.Router.back(); return {}; }
       const content = book.content;
-      if (!content) { E.toast('No se encontró el contenido de este libro. Vuelve a importarlo.'); E.Router.back(); return {}; }
+      if (!content) { E.toast('«' + (book.title || 'Este libro') + '» aún no tiene archivo en este móvil. Añádelo de nuevo desde Carpetas.'); E.Router.back(); return {}; }
 
       const st = E.S.settings.reader = E.S.settings.reader || { size: 20, theme: 'sepia', turn: 'flip' };
       if (!st.size) st.size = 19; if (!st.theme) st.theme = 'sepia'; if (!st.turn) st.turn = 'flip';
