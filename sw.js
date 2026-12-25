@@ -1,5 +1,5 @@
 /* Estante · service worker (offline primero) */
-const VERSION = 'estante-v5';
+const VERSION = 'estante-v6';
 const SHELL = [
   './',
   './index.html',
@@ -34,6 +34,7 @@ const SHELL = [
   './js/app.js',
   './js/db.js',
   './js/ficha.js',
+  './js/files.js',
   './js/folders.js',
   './js/backup.js',
   './js/icons.js',
@@ -44,6 +45,7 @@ const SHELL = [
   './js/reader.js',
   './js/seed.js',
   './js/util.js',
+  './js/widget.js',
   './vendor/cfb.min.js',
   './vendor/jszip.min.js',
   './vendor/mammoth.browser.min.js',
