@@ -40,6 +40,7 @@
         '<div class="ficha-scroll">' +
           '<div class="ficha-top"><button class="round" data-act="back" aria-label="Volver">' + E.ic('chevL') + '</button><div class="label">Ficha del libro</div><button class="round" data-act="more" aria-label="Más opciones">' + E.ic('more') + '</button></div>' +
           '<div class="f-hero"><div class="glow"></div><div class="back"></div><button class="cover" data-act="read" style="--cw:150px" aria-label="Abrir el libro">' + coverInner(book) + '</button></div>' +
+          '<div class="f-missing" id="fMissing"' + (book.missing ? '' : ' hidden') + '><b>Sin archivo</b><span>Este libro viene de una copia de seguridad y su archivo no está en este móvil. Vuelve a añadirlo (con el mismo nombre y tamaño) y se unirá a esta ficha con tu progreso, marcador y notas.</span><button class="btn btn-sm btn-primary" data-act="refile">' + E.ic('folder') + 'Añadir archivo</button></div>' +
           '<div class="f-title"><h1 class="serif" id="fTitle">' + E.esc(book.title) + '</h1><div class="author" id="fAuthor"></div><div class="meta" id="fMeta"></div></div>' +
           '<div class="f-rating" id="fRating"></div>' +
           '<div class="f-tags" id="fTags"></div>' +
@@ -58,6 +59,8 @@
 
       function paintHead() {
         $('#fTitle').textContent = book.title;
+        const miss = $('#fMissing');
+        if (miss) miss.hidden = !book.missing;
         const a = $('#fAuthor');
         a.innerHTML = E.esc(book.author || 'Sin autor') + (book.genre ? '<i></i>' + E.esc(book.genre) : '');
         $('#fMeta').textContent = metaLine(book);
@@ -184,7 +187,9 @@
       function openMore() {
         const sh = E.openSheet('<div class="sheet-head"><h2 class="serif">' + E.esc(book.title) + '</h2><button class="close" data-close aria-label="Cerrar">' + E.ic('x') + '</button></div>' +
           '<div style="margin-top:6px">' +
-            '<button class="opt" data-m="read"><span class="oi">' + E.ic('bookopen') + '</span><span class="ot"><b>' + (book.progress && book.progress.percent ? 'Seguir leyendo' : 'Abrir libro') + '</b><small>' + (book.progress && book.progress.percent ? 'Página ' + (book.progress.page || 1) + ' de ' + (book.progress.total || 1) : 'Ir al lector') + '</small></span></button>' +
+            (book.missing
+              ? '<button class="opt" data-m="refile"><span class="oi">' + E.ic('folder') + '</span><span class="ot"><b>Añadir archivo</b><small>Sin archivo: vuelve a añadir el libro para poder leerlo</small></span></button>'
+              : '<button class="opt" data-m="read"><span class="oi">' + E.ic('bookopen') + '</span><span class="ot"><b>' + (book.progress && book.progress.percent ? 'Seguir leyendo' : 'Abrir libro') + '</b><small>' + (book.progress && book.progress.percent ? 'Página ' + (book.progress.page || 1) + ' de ' + (book.progress.total || 1) : 'Ir al lector') + '</small></span></button>') +
             '<button class="opt" data-m="edit"><span class="oi">' + E.ic('edit') + '</span><span class="ot"><b>Editar título, autor y datos</b><small>Corrige los datos que se leyeron del archivo</small></span></button>' +
             '<button class="opt" data-m="cover"><span class="oi">' + E.ic('note') + '</span><span class="ot"><b>Cambiar portada</b><small>Elige una imagen de tu móvil</small></span></button>' +
             '<button class="opt" data-m="meta"><span class="oi">' + E.ic('globe') + '</span><span class="ot"><b>Buscar datos en internet</b><small>Google Books y Open Library</small></span></button>' +
@@ -195,6 +200,7 @@
           b.addEventListener('click', function () {
             const m = b.dataset.m; sh.close();
             if (m === 'read') E.openReader(book.id);
+            else if (m === 'refile') E.Router.tab('folders');
             else if (m === 'edit') editData();
             else if (m === 'cover') changeCover();
             else if (m === 'meta') openMeta();
@@ -326,6 +332,7 @@
         const a = act.dataset.act;
         if (a === 'back') { if (editingNote) finishNote(); E.Router.back(); }
         else if (a === 'read') { if (editingNote) finishNote(); E.openReader(book.id); }
+        else if (a === 'refile') { if (editingNote) finishNote(); E.Router.tab('folders'); }
         else if (a === 'more') openMore();
         else if (a === 'editnote') { editingNote = true; paintNote(); }
         else if (a === 'meta') openMeta();
