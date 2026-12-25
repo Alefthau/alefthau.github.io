@@ -1,5 +1,5 @@
 /* Estante · service worker (offline primero) */
-const VERSION = 'estante-v8';
+const VERSION = 'estante-v9';
 const SHELL = [
   './',
   './index.html',
