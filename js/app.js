@@ -111,7 +111,7 @@
     navigator.serviceWorker.register('sw.js').catch(function (e) { console.warn('SW', e); });
   }
 
-  /* La app Android añade «EstanteAndroid/1.1» al user-agent del WebView */
+  /* La app Android añade «EstanteAndroid/1.3» al user-agent del WebView */
   function isAndroidApp() { return /EstanteAndroid\//.test(navigator.userAgent || ''); }
 
   async function boot() {
