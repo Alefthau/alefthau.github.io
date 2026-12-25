@@ -71,15 +71,21 @@
       E.S.notes = r[2] || [];
       E.S.sources = r[3] || [];
       if (r[4]) E.S.settings = Object.assign(E.S.settings, r[4]);
-      E.S.books.forEach(E.attachCoverUrl);
+      // la URL de la portada se crea de nuevo en cada sesión (las de antes ya no existen)
+      E.S.books.forEach(function (b) {
+        if (b.coverBlob) { try { b._coverUrl = URL.createObjectURL(b.coverBlob); } catch (e) { b._coverUrl = ''; } }
+        else b._coverUrl = '';
+      });
       E.S.ready = true;
+      if (E.Widget) E.Widget.sync();
     });
   };
 
-  E.saveSettings = function () { return DB.kvSet('settings', E.S.settings); };
+  E.saveSettings = function () { if (E.Widget) E.Widget.sync(); return DB.kvSet('settings', E.S.settings); };
 
   E.attachCoverUrl = function (book) {
-    if (book.coverBlob && !book._coverUrl) {
+    // la URL de la portada es de esta sesión: si se guardó en una sesión anterior ya no sirve
+    if (book.coverBlob && (!book._coverUrl || !/^blob:/.test(book._coverUrl))) {
       try { book._coverUrl = URL.createObjectURL(book.coverBlob); } catch (e) { book._coverUrl = ''; }
     }
     return book;
@@ -87,9 +93,13 @@
 
   E.putBook = function (book) {
     E.attachCoverUrl(book);
-    return DB.put('books', book).then(function () {
+    // en la base de datos no se guarda la URL temporal de la portada
+    const rec = Object.assign({}, book);
+    delete rec._coverUrl;
+    return DB.put('books', rec).then(function () {
       const i = E.S.books.findIndex(function (b) { return b.id === book.id; });
       if (i >= 0) E.S.books[i] = book; else E.S.books.unshift(book);
+      if (E.Widget) E.Widget.sync();
       return book;
     });
   };
@@ -98,6 +108,7 @@
     return DB.del('books', id).then(function () {
       const i = E.S.books.findIndex(function (b) { return b.id === id; });
       if (i >= 0) E.S.books.splice(i, 1);
+      if (E.Widget) E.Widget.sync();
     });
   };
 
@@ -109,6 +120,7 @@
     return DB.put('journal', entry).then(function () {
       const i = E.S.journal.findIndex(function (e) { return e.id === entry.id; });
       if (i >= 0) E.S.journal[i] = entry; else E.S.journal.push(entry);
+      if (E.Widget) E.Widget.sync();
       return entry;
     });
   };
@@ -116,12 +128,14 @@
     return DB.del('journal', id).then(function () {
       const i = E.S.journal.findIndex(function (e) { return e.id === id; });
       if (i >= 0) E.S.journal.splice(i, 1);
+      if (E.Widget) E.Widget.sync();
     });
   };
   E.saveNote = function (note) {
     return DB.put('notes', note).then(function () {
       const i = E.S.notes.findIndex(function (e) { return e.id === note.id; });
       if (i >= 0) E.S.notes[i] = note; else E.S.notes.push(note);
+      if (E.Widget) E.Widget.sync();
       return note;
     });
   };
@@ -129,6 +143,7 @@
     return DB.del('notes', id).then(function () {
       const i = E.S.notes.findIndex(function (e) { return e.id === id; });
       if (i >= 0) E.S.notes.splice(i, 1);
+      if (E.Widget) E.Widget.sync();
     });
   };
   E.saveSource = function (src) {
