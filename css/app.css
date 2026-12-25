@@ -457,3 +457,27 @@ button.src,button.opt,button.cand{width:100%;text-align:left}
 .err-row{padding:9px 2px;border-bottom:1px solid rgba(227,211,187,.6)}
 .err-row b{display:block;font-size:13px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .err-row span{display:block;font-size:11.5px;color:var(--ink-2);margin-top:2px;line-height:1.4}
+
+/* ============ Copia de seguridad (v1.2) ============ */
+.bk-sec{margin-top:20px;padding-top:16px;border-top:1px solid #E6D7C2}
+.bk-sec h3{font-size:19px;font-weight:600;letter-spacing:-.015em;line-height:1.2;margin-bottom:6px}
+.bk-opts{margin-top:6px}
+.opt .oi.oi-danger{background:#F6DED4;color:var(--red)}
+.opt .ot b.red{color:var(--red)}
+.bk-res{margin-top:12px;background:#FFFDF8;border:1px solid #E9DAC4;border-radius:16px;padding:4px 12px;box-shadow:0 14px 24px -20px rgba(74,46,24,.5)}
+.bk-row{display:flex;align-items:center;gap:12px;padding:10px 0}
+.bk-row + .bk-row{border-top:1px solid rgba(227,211,187,.65)}
+.bk-num{width:40px;height:40px;border-radius:12px;background:#F1E3D1;color:var(--terra-d);display:flex;align-items:center;justify-content:center;flex:none;font-family:'Fraunces',serif;font-size:17px;font-weight:600;line-height:1}
+.bk-num .ic{width:20px;height:20px}
+.bk-lab{flex:1;min-width:0}
+.bk-lab b{display:block;font-size:13.5px;font-weight:650}
+.bk-lab small{display:block;font-size:11px;color:var(--ink-3);margin-top:1px;line-height:1.35}
+.bk-note{margin-top:12px}
+/* libro restaurado de una copia cuyo archivo aún no está en el móvil */
+.cover.missing img,.cover.missing > svg{filter:grayscale(.55) brightness(.82);opacity:.82}
+.cover .nofile{position:absolute;left:0;right:0;bottom:0;z-index:5;background:rgba(42,32,25,.84);color:#F8EFE0;font-size:8px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;text-align:center;padding:4px 2px 3.5px;line-height:1}
+.f-missing{margin:14px 22px 0;display:flex;flex-direction:column;align-items:flex-start;gap:6px;background:#F6E9CF;border:1px solid #E8D3A6;border-radius:15px;padding:11px 13px 12px;color:#6E4A16}
+.f-missing[hidden]{display:none}
+.f-missing b{font-size:9.6px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#8A5A1E}
+.f-missing span{font-size:12px;line-height:1.42}
+.f-missing .btn{margin-top:2px;height:34px}
