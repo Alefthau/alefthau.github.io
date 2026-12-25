@@ -36,9 +36,13 @@
       root.className = 'screen ficha';
       let editingNote = false;
 
-      root.innerHTML = E.chrome() +
+      root.innerHTML =
         '<div class="ficha-scroll">' +
-          '<div class="ficha-top"><button class="round" data-act="back" aria-label="Volver">' + E.ic('chevL') + '</button><div class="label">Ficha del libro</div><button class="round" data-act="more" aria-label="Más opciones">' + E.ic('more') + '</button></div>' +
+          E.head({
+            cls: 'sticky',
+            left: '<button class="round" data-act="back" aria-label="Volver">' + E.ic('chevL') + '</button>' + E.headTitle('Ficha'),
+            right: '<button class="round" data-act="more" aria-label="Más opciones">' + E.ic('more') + '</button>'
+          }) +
           '<div class="f-hero"><div class="glow"></div><div class="back"></div><button class="cover" data-act="read" style="--cw:150px" aria-label="Abrir el libro">' + coverInner(book) + '</button></div>' +
           '<div class="f-missing" id="fMissing"' + (book.missing ? '' : ' hidden') + '><b>Sin archivo</b><span>Este libro viene de una copia de seguridad y su archivo no está en este móvil. Vuelve a añadirlo (con el mismo nombre y tamaño) y se unirá a esta ficha con tu progreso, marcador y notas.</span><button class="btn btn-sm btn-primary" data-act="refile">' + E.ic('folder') + 'Añadir archivo</button></div>' +
           '<div class="f-title"><h1 class="serif" id="fTitle">' + E.esc(book.title) + '</h1><div class="author" id="fAuthor"></div><div class="meta" id="fMeta"></div></div>' +
@@ -51,8 +55,7 @@
             '<button class="btn btn-danger" data-act="del">' + E.ic('trash') + 'Eliminar libro</button>' +
           '</div>' +
           '<div style="height:12px"></div>' +
-        '</div>' +
-        '<div class="home"></div>';
+        '</div>';
 
       const $ = function (s) { return root.querySelector(s); };
       const scroller = $('.ficha-scroll');
