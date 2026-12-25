@@ -64,11 +64,14 @@
           (fixed ? '<div class="viewport"><div class="fx" id="fx"></div></div>'
                  : '<div class="viewport"><div class="flow read" style="--fs:' + st.size + 'px"></div></div><div class="folio">1</div>') +
         '</div>' +
-        '<div class="r-top"><button class="r-btn" id="rBack" aria-label="Volver">' + E.ic('chevL') + '</button>' +
+        '<div class="r-top"><button class="r-btn" id="rBack" aria-label="Salir del libro" title="Salir del libro">' + E.ic('chevL') + '</button>' +
           '<div class="r-clock" data-clock aria-hidden="true">' + E.fmtTime(Date.now()) + '</div>' +
-          '<div class="r-right">' + (fixed ? '' : '<button class="r-btn" id="rBm" aria-label="Marcador">' + E.ic('bookmark') + '</button>') +
-          (fixed ? '' : '<button class="aa" id="rAa" aria-label="Ajustes de lectura">Aa</button>') + '</div></div>' +
-        '<div class="r-bot"><div class="labels"><span id="rLabL">1 de 1 páginas</span><span id="rLabR">0 % leído</span></div><div class="track"><span id="rTrack" style="width:0%"></span></div></div>' +
+          '<div class="r-right">' + (fixed ? '' : '<button class="aa" id="rAa" aria-label="Ajustes de lectura">Aa</button>') +
+          (fixed ? '' : '<button class="r-btn" id="rBm" aria-label="Marcapáginas" aria-pressed="false" title="Marcapáginas">' + E.ic('bookmark') + '</button>') + '</div></div>' +
+        '<div class="r-bot">' +
+          '<button class="r-btn r-pg prev" id="rPrev" aria-label="Página anterior" title="Página anterior">' + E.ic('chevL') + '</button>' +
+          '<button class="r-btn r-pg next" id="rNext" aria-label="Página siguiente" title="Página siguiente">' + E.ic('chevR') + '</button>' +
+          '<div class="labels"><span id="rLabL">1 de 1 páginas</span><span id="rLabR">0 % leído</span></div><div class="track"><span id="rTrack" style="width:0%"></span></div></div>' +
         '<div class="curl"><svg viewBox="0 0 64 64"><defs><linearGradient id="foldG" x1="0" y1="1" x2="1" y2="0"><stop offset="0" class="f1"/><stop offset=".55" class="f2"/><stop offset="1" class="f3"/></linearGradient></defs><path d="M0 64 L64 0 L64 64 Z" fill="url(#foldG)"/><path d="M0 64 L64 0" class="fl" stroke-width="1" fill="none"/></svg></div>';
 
       const $ = function (s) { return root.querySelector(s); };
@@ -78,6 +81,7 @@
       const folio = $('.folio');
       const labL = $('#rLabL'), labR = $('#rLabR'), track = $('#rTrack');
       const bmBtn = $('#rBm');
+      const prevBtn = $('#rPrev'), nextBtn = $('#rNext');
 
       /* ---------- tema ---------- */
       function applyTheme() {
@@ -118,7 +122,9 @@
         labL.textContent = (page + 1) + ' de ' + total + ' ' + E.plural(total, 'página', 'páginas');
         labR.textContent = pct + ' % leído';
         track.style.width = pct + '%';
-        if (bmBtn && !fixed) bmBtn.classList.toggle('on', bmOnPage());
+        if (prevBtn) prevBtn.disabled = page <= 0;
+        if (nextBtn) nextBtn.disabled = page >= total - 1;
+        if (bmBtn && !fixed) { const on = bmOnPage(); bmBtn.classList.toggle('on', on); bmBtn.setAttribute('aria-pressed', on ? 'true' : 'false'); bmBtn.setAttribute('aria-label', on ? 'Quitar marcapáginas' : 'Marcapáginas'); }
       }
 
       function tx(p) { return 'translateX(' + (-p * vw) + 'px)'; }
@@ -403,7 +409,7 @@
         const cur = chapterOf(page);
         const sh = E.openSheet('<div class="sheet-head"><h2 class="serif">Índice</h2><button class="close" data-close aria-label="Cerrar">' + E.ic('x') + '</button></div>' +
           '<div style="margin-top:6px">' + chapters.map(function (c, i) {
-            return '<button class="opt" data-ch="' + i + '"><span class="oi">' + E.ic('bookopen') + '</span><span class="ot"><b>' + E.esc(c.title || ('Capítulo ' + (i + 1))) + '</b><small>' + (c.kicker ? E.esc(c.kicker) + ' · ' : '') + 'pág. ' + ((chapterStart[i] || 0) + 1) + '</small></span>' + (i === cur ? '<span class="pill-val">Aquí</span>' : '') + '</button>';
+            return '<button class="opt" data-ch="' + i + '"><span class="oi">' + E.ic('bookopen') + '</span><span class="ot"><b>' + E.esc(c.title || ('Capítulo ' + (i + 1))) + '</b><small>' + (c.kicker && c.kicker !== c.title ? E.esc(c.kicker) + ' · ' : '') + 'pág. ' + ((chapterStart[i] || 0) + 1) + '</small></span>' + (i === cur ? '<span class="pill-val">Aquí</span>' : '') + '</button>';
           }).join('') + '</div>' +
           '<button class="opt" data-act="ficha" style="margin-top:6px;border-top:1px solid rgba(227,211,187,.7)"><span class="oi">' + E.ic('note') + '</span><span class="ot"><b>Ficha del libro</b><small>Valoración, estado y datos</small></span>' + E.ic('chevR') + '</button>' +
           '<div class="sheet-foot"></div>', { cls: 'toc-sheet' });
@@ -630,6 +636,8 @@
       const resizeDeb = E.debounce(onResize, 180);
 
       $('#rBack').addEventListener('click', function () { E.Router.back(); });
+      if (prevBtn) prevBtn.addEventListener('click', function () { turn(-1); });
+      if (nextBtn) nextBtn.addEventListener('click', function () { turn(1); });
       if (bmBtn) bmBtn.addEventListener('click', toggleBookmark);
       const aa = $('#rAa'); if (aa) aa.addEventListener('click', openSettings);
       const rh = $('.runhead'); if (rh && !fixed) { rh.style.pointerEvents = 'auto'; rh.style.cursor = 'pointer'; rh.addEventListener('click', openToc); }
