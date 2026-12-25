@@ -494,3 +494,34 @@ button.src,button.opt,button.cand{width:100%;text-align:left}
 .dl-act{flex:none;height:32px;padding:0 11px;border-radius:10px;background:var(--terra);color:#FFF8EE;font-size:11.5px;font-weight:650}
 .dl-del{flex:none;width:32px;height:32px;border-radius:10px;background:#F6DED4;color:var(--red);display:flex;align-items:center;justify-content:center}
 .dl-del .ic{width:16px;height:16px}
+
+/* Carpetas web (índice HTML): navegador dentro de la hoja de «Añadir una dirección» */
+.wb-top{display:flex;align-items:center;gap:8px;margin-top:10px}
+.wb-up{display:flex;align-items:center;gap:2px;height:30px;padding:0 10px 0 6px;border-radius:15px;background:#F0E4D1;color:var(--ink-2);font-size:11.5px;font-weight:650;flex:none}
+.wb-up .ic{width:15px;height:15px;transform:rotate(90deg)}
+.wb-up:disabled{opacity:.4}
+.wb-crumbs{flex:1;min-width:0;display:flex;align-items:center;gap:2px;font-size:11.5px;color:var(--ink-3);white-space:nowrap;overflow-x:auto;scrollbar-width:none}
+.wb-crumbs::-webkit-scrollbar{display:none}
+.wb-crumbs button{color:var(--terra-d);font-weight:650;padding:5px 3px;flex:none}
+.wb-crumbs b{color:var(--ink);font-weight:700;flex:none;max-width:112px;overflow:hidden;text-overflow:ellipsis}
+.wb-sep{flex:none;opacity:.55}
+.wb-url{margin-top:6px;font-size:10px;color:var(--ink-3);word-break:break-all;line-height:1.35}
+.wb-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding:8px 11px;border-radius:12px;background:#F3E9DA}
+.wb-all{font-size:11.5px;font-weight:700;color:var(--terra-d)}
+.wb-count{font-size:11px;color:var(--ink-2)}
+.wb-list{margin-top:8px;border:1px solid #E9DAC4;border-radius:14px;background:#FFFBF3;overflow:hidden}
+.wb-row{display:flex;align-items:center;gap:8px;padding:8px 10px;min-height:44px}
+.wb-row + .wb-row{border-top:1px solid #F0E4D1}
+.wb-cb{width:20px;height:20px;flex:none;accent-color:var(--terra);margin:0}
+.wb-go{display:flex;align-items:center;gap:7px;flex:1;min-width:0;text-align:left;font-size:13px;font-weight:650;color:var(--ink);height:32px}
+.wb-go .ic{width:18px;height:18px;color:var(--terra-d);flex:none}
+.wb-go span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wb-nm{flex:1;min-width:0;display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink)}
+.wb-nm .fmt{margin-right:0;flex:none}
+.wb-fn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wb-meta{font-size:10px;color:var(--ink-3);flex:none}
+.wb-load{display:flex;align-items:center;gap:9px;padding:26px 6px;font-size:12.5px;color:var(--ink-2)}
+.wb-spin{width:18px;height:18px;border-radius:50%;border:2px solid #E0CDB2;border-top-color:var(--terra);animation:spin .8s linear infinite;flex:none}
+.wb-err{display:flex;gap:10px;margin-top:14px;padding:12px;border-radius:14px;background:#FBE9E1;color:#7A3B22;font-size:12.5px;line-height:1.5}
+.wb-err .ic{width:20px;height:20px;flex:none;margin-top:1px}
+.wb-err p{margin:0}
