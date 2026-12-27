@@ -99,8 +99,11 @@
 
   /* ---------- reloj de la barra de estado ---------- */
   function tick() {
-    const t = E.fmtTime(Date.now());
+    const now = Date.now(), t = E.fmtTime(now);
     document.querySelectorAll('[data-clock]').forEach(function (n) { n.textContent = t; });
+    document.querySelectorAll('[data-date]').forEach(function (n) { n.textContent = E.fmtDayMonth(now); });
+    const nm = ((E.S && E.S.settings && E.S.settings.profile && E.S.settings.profile.name) || '').trim();
+    document.querySelectorAll('[data-greet]').forEach(function (n) { n.textContent = E.greetLine(nm); });
   }
 
   /* ---------- service worker ---------- */

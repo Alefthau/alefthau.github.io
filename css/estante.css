@@ -60,9 +60,11 @@ img{display:block}
 /* ---------- cabecera única: título a la izquierda, hora real centrada, acción a la derecha ---------- */
 .app-head{position:absolute;top:var(--top);left:0;right:0;height:var(--headh);padding:0 18px;display:flex;align-items:center;justify-content:space-between;gap:8px;z-index:45;pointer-events:none}
 .app-head > *{pointer-events:auto}
-.app-head .ah-left{display:flex;align-items:center;gap:9px;min-width:0;flex:0 1 auto}
+.app-head .ah-left{display:flex;align-items:center;gap:7px;min-width:0;max-width:calc(50% - 28px);flex:0 1 auto}
 .app-head .ah-right{display:flex;align-items:center;gap:8px;flex:none;justify-content:flex-end}
-.ah-title{font-family:'Fraunces',serif;font-weight:600;font-size:27px;line-height:1;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-top:1px}
+.app-mark{width:24px;height:24px;border-radius:7px;background:linear-gradient(160deg,#C17346,#A8572D);color:#FBF1E2;display:flex;align-items:center;justify-content:center;flex:none;box-shadow:0 5px 10px -4px rgba(154,81,41,.6)}
+.app-mark .ic{width:15px;height:15px}
+.ah-title{font-family:'Fraunces',serif;font-weight:600;font-size:25px;line-height:1;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-top:1px;min-width:0}
 .ah-title.long{font-size:21px}
 .ah-clock{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-weight:650;font-size:15px;letter-spacing:.01em;font-variant-numeric:tabular-nums;color:currentColor;pointer-events:none;z-index:2}
 .app-head .round{width:36px;height:36px;border-radius:50%;background:rgba(251,246,236,.85);border:1px solid #E6D7C2;display:flex;align-items:center;justify-content:center;color:var(--ink);box-shadow:0 6px 12px -8px rgba(74,46,24,.4);flex:none}

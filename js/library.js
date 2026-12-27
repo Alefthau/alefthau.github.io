@@ -30,10 +30,15 @@
       const lib = S.library = S.library || { sort: 'recent', filter: 'todo' };
       let query = '';
       root.className = 'screen lib';
-      root.innerHTML = E.head({
-        left: E.headTitle('Tu estantería', 'long'),
-        right: '<button class="avatar" data-act="profile" aria-label="Tu perfil"></button>'
-      }) +
+      /* Cabecera apilada de la librería: arriba la fecha y la hora; debajo el título con el logo y el avatar; debajo el saludo. */
+      root.innerHTML =
+        '<header class="app-head lib-head">' +
+          '<div class="lh-top"><span class="lh-date" data-date>' + E.esc(E.fmtDayMonth()) + '</span>' +
+          '<span class="lh-time" data-clock aria-hidden="true">' + E.fmtTime(Date.now()) + '</span></div>' +
+          '<div class="lh-row"><div class="ah-left">' + E.headTitle('Tu estantería', 'long') + '</div>' +
+          '<div class="ah-right"><button class="avatar" data-act="profile" aria-label="Tu perfil"></button></div></div>' +
+          '<p class="lh-greet hand" id="libGreet" data-greet></p>' +
+        '</header>' +
         '<div class="search-row" id="libSearchRow"><div class="search" id="libSearch">' + E.ic('search') +
         '<input type="text" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="Buscar por título o autor" aria-label="Buscar por título o autor">' +
         '<button class="clr" data-act="clearq" aria-label="Borrar búsqueda">' + E.ic('x') + '</button></div>' +
@@ -45,8 +50,10 @@
       const avatar = $('.avatar'), chips = $('#libChips'), heroBox = $('#libHero'), shelf = $('#libShelf'), input = $('#libSearch input'), search = $('#libSearch');
 
       function paintHead() {
-        const name = (S.profile && S.profile.name) || '';
-        avatar.textContent = (name || 'L').trim().charAt(0).toUpperCase();
+        const name = ((S.profile && S.profile.name) || '').trim();
+        avatar.textContent = (name || 'L').charAt(0).toUpperCase();
+        const greet = $('#libGreet');
+        if (greet) greet.textContent = E.greetLine(name);
       }
 
       function paint() {

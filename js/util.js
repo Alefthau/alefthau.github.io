@@ -55,6 +55,11 @@
     const d = E.parseIso(iso);
     return E.cap(DIAS[d.getDay()]) + ', ' + d.getDate() + ' de ' + MESES[d.getMonth()];
   };
+  /* Día y mes, sin año: «26 de diciembre» (la fecha que va arriba en la librería) */
+  E.fmtDayMonth = function (ts) {
+    const d = ts ? new Date(ts) : new Date();
+    return d.getDate() + ' de ' + MESES[d.getMonth()];
+  };
   E.fmtMonthYear = function (iso) {
     const d = E.parseIso(iso);
     return E.cap(MESES[d.getMonth()]) + ' de ' + d.getFullYear();
@@ -85,6 +90,11 @@
     return 'Buenas noches';
   };
 
+  /* Saludo con el nombre del perfil: «Buenas tardes, Clara.» (sin nombre: «Buenas tardes.») */
+  E.greetLine = function (name) {
+    name = (name || '').trim();
+    return E.greeting() + (name ? ', ' + name : '') + '.';
+  };
   E.sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   E.raf = function (fn) { return requestAnimationFrame(fn); };
@@ -262,8 +272,13 @@
       '<div class="ah-right">' + (opts.right || '') + '</div>' +
       '</header>';
   };
+  /* Logo de la app: el cuadradito terracota redondeado con el libro abierto (el mismo del icono). */
+  E.mark = function () {
+    return '<span class="app-mark" aria-hidden="true">' + E.ic('bookopen') + '</span>';
+  };
+  /* Título de la cabecera, con el logo de la app a su izquierda. */
   E.headTitle = function (text, cls) {
-    return '<h1 class="ah-title' + (cls ? ' ' + cls : '') + '">' + E.esc(text) + '</h1>';
+    return E.mark() + '<h1 class="ah-title' + (cls ? ' ' + cls : '') + '">' + E.esc(text) + '</h1>';
   };
 
   E.nav = function (active) {
