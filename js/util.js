@@ -272,9 +272,9 @@
       '<div class="ah-right">' + (opts.right || '') + '</div>' +
       '</header>';
   };
-  /* Logo de la app: el cuadradito terracota redondeado con el libro abierto (el mismo del icono). */
+  /* Logo de la app: el icono oficial (libro abierto terracota sobre papel crema) en un cuadradito redondeado. */
   E.mark = function () {
-    return '<span class="app-mark" aria-hidden="true">' + E.ic('bookopen') + '</span>';
+    return '<span class="app-mark" aria-hidden="true"><img src="icons/mark-96.png" alt=""></span>';
   };
   /* Título de la cabecera, con el logo de la app a su izquierda. */
   E.headTitle = function (text, cls) {
