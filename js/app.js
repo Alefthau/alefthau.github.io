@@ -114,7 +114,7 @@
     navigator.serviceWorker.register('sw.js').catch(function (e) { console.warn('SW', e); });
   }
 
-  /* La app Android añade «EstanteAndroid/1.3» al user-agent del WebView */
+  /* La app Android añade «EstanteAndroid/2.0» al user-agent del WebView */
   function isAndroidApp() { return /EstanteAndroid\//.test(navigator.userAgent || ''); }
 
   async function boot() {
@@ -144,6 +144,9 @@
     if (!seeded || seedChanged) {
       try { await E.loadAll(); } catch (e) { /* nada */ }
     }
+    /* v2.0: OpenRouter (clave cifrada y ajustes) y traducciones que quedaron a medias */
+    try { if (E.OpenRouter && E.OpenRouter.init) await E.OpenRouter.init(); } catch (e) { console.warn('OpenRouter', e); }
+    try { if (E.Translations && E.Translations.resumePending) E.Translations.resumePending(); } catch (e) { console.warn('Traducciones', e); }
     Router.tab('library');
     tick();
     if (bootEl) { bootEl.classList.add('gone'); setTimeout(function () { bootEl.remove(); }, 320); }

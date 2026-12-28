@@ -3,7 +3,7 @@
   'use strict';
   const E = window.Estante;
   const KIND = 'estante-backup';
-  const VERSION = 1;
+  const VERSION = 2;   // v2: añade anotaciones, etiquetas, colecciones, traducciones y ajustes de OpenRouter (sin la clave)
   const COVER_MAX = 160 * 1024;   // portadas de hasta 160 KB se incluyen como dataURL; las mayores se omiten
   const EXT = '.estante';
 
@@ -63,10 +63,21 @@
 
   E.Backup = { KIND: KIND, VERSION: VERSION, COVER_MAX: COVER_MAX, EXT: EXT, sameFile: sameFile };
 
+  /* Ajustes de OpenRouter que sí viajan en la copia: nunca la clave ni nada cifrado */
+  function cleanOR(o) {
+    o = o || {};
+    const out = {};
+    ['model', 'target', 'style', 'block', 'ctxPrev', 'ctxNext', 'retries', 'glossary', 'freeRouter', 'noticeAck'].forEach(function (k) { if (o[k] !== undefined) out[k] = o[k]; });
+    if (typeof out.glossary === 'string') out.glossary = out.glossary.slice(0, 4000);
+    if (typeof out.model === 'string') out.model = out.model.slice(0, 120);
+    delete out.apiKey;
+    return out;
+  }
+
   /* ---------- construir la copia ---------- */
   E.Backup.build = async function () {
     const S = E.S.settings || {};
-    const stats = { books: 0, covers: 0, coversSkipped: 0, journal: 0, notes: 0, sources: 0 };
+    const stats = { books: 0, covers: 0, coversSkipped: 0, journal: 0, notes: 0, sources: 0, annotations: 0, collections: 0, translations: 0 };
     const books = [];
     for (const b of (E.S.books || [])) {
       const o = {
@@ -78,8 +89,10 @@
         progress: b.progress || null, bookmark: b.bookmark || null,
         lastReadAt: b.lastReadAt || 0, addedAt: b.addedAt || 0, updatedAt: b.updatedAt || 0,
         sourceId: b.sourceId || null, cover: null,
+        favorite: !!b.favorite, tags: Array.isArray(b.tags) ? b.tags.slice(0, 40) : [],
+        originalBookId: b.originalBookId || null, translatedWith: b.translatedWith || '',
         // de dónde sale el archivo (nube) o cómo se llamaba en su carpeta; nunca el archivo en sí
-        ref: b.ref ? { kind: b.ref.kind === 'cloud' ? 'cloud' : 'local', url: b.ref.kind === 'cloud' ? (b.ref.url || '') : '', name: b.ref.name || b.fileName || '', path: b.ref.path || '', size: b.ref.size || 0, provider: (b.ref.kind === 'cloud' && (b.ref.provider === 'drive' || b.ref.provider === 'box')) ? b.ref.provider : null } : null
+        ref: b.ref ? { kind: b.ref.kind === 'cloud' ? 'cloud' : 'local', url: b.ref.kind === 'cloud' ? (b.ref.url || '') : '', name: b.ref.name || b.fileName || '', path: b.ref.path || '', size: b.ref.size || 0, provider: (b.ref.kind === 'cloud' && (b.ref.provider === 'drive' || b.ref.provider === 'box' || b.ref.provider === 'opds')) ? b.ref.provider : null } : null
       };
       if (b.coverBlob) {
         if ((b.coverBlob.size || 0) <= COVER_MAX) {
@@ -97,11 +110,16 @@
       profile: { name: (S.profile && S.profile.name) || '' },
       settings: {
         reader: Object.assign({}, S.reader || {}),
-        library: Object.assign({}, S.library || {})
+        library: Object.assign({}, S.library || {}),
+        // ajustes de OpenRouter SIN la clave: la clave nunca sale del móvil
+        openrouter: cleanOR(S.openrouter)
       },
       // las fuentes se guardan sin la contraseña (no se exportan credenciales)
       sources: (E.S.sources || []).map(function (s) {
-        return { id: s.id, type: s.type === 'webdav' ? 'webdav' : 'url', name: s.name || '', url: s.url || '', user: s.user || '', addedAt: s.addedAt || 0, lastCount: s.lastCount || 0 };
+        const t = ['webdav', 'web', 'drive', 'box', 'opds'].indexOf(s.type) >= 0 ? s.type : 'url';
+        const o = { id: s.id, type: t, name: s.name || '', url: s.url || '', user: s.user || '', addedAt: s.addedAt || 0, lastCount: s.lastCount || 0 };
+        if (t === 'drive' || t === 'box') { o.folderId = s.folderId || null; if (s.token) o.token = s.token; }
+        return o;
       }),
       books: books,
       journal: (E.S.journal || []).map(function (e) {
@@ -109,11 +127,27 @@
       }),
       notes: (E.S.notes || []).map(function (e) {
         return { id: e.id, title: e.title || '', html: e.html || '', createdAt: e.createdAt || 0, updatedAt: e.updatedAt || 0 };
+      }),
+      // v2: resaltados, notas y traducciones guardadas en los libros
+      annotations: (E.S.annotations || []).map(function (a) {
+        return { id: a.id, bookId: a.bookId, chapter: a.chapter || 0, locator: a.locator || null, quote: a.quote || '', color: a.color || 'yellow', note: a.note || '', type: a.type || 'highlight', createdAt: a.createdAt || 0, updatedAt: a.updatedAt || 0 };
+      }),
+      // v2: colecciones (listas del usuario); los libros llevan sus etiquetas y su idioma
+      collections: (E.S.collections || []).map(function (c) {
+        return { id: c.id, name: c.name || '', bookIds: Array.isArray(c.bookIds) ? c.bookIds.slice() : [], createdAt: c.createdAt || 0, updatedAt: c.updatedAt || 0 };
+      }),
+      // v2: traducciones completas (con sus segmentos para poder reanudar; nunca incluyen la clave)
+      translations: (E.S.translations || []).map(function (t) {
+        const st = (t.status === 'running' || t.status === 'pending' || t.status === 'building') ? 'paused' : t.status;
+        return { id: t.id, bookId: t.bookId, model: t.model || '', target: t.target || '', style: t.style || '', status: st, totalBlocks: t.totalBlocks || 0, doneBlocks: t.doneBlocks || 0, totalChunks: t.totalChunks || 0, doneChunks: t.doneChunks || 0, segments: Object.assign({}, t.segments || {}), errors: Object.assign({}, t.errors || {}), usage: Object.assign({}, t.usage || {}), resultBookId: t.resultBookId || null, lastError: t.lastError || '', createdAt: t.createdAt || 0, updatedAt: t.updatedAt || 0 };
       })
     };
     stats.journal = data.journal.length;
     stats.notes = data.notes.length;
     stats.sources = data.sources.length;
+    stats.annotations = data.annotations.length;
+    stats.collections = data.collections.length;
+    stats.translations = data.translations.length;
     return { data: data, stats: stats };
   };
 
@@ -133,16 +167,23 @@
     if (!Array.isArray(data.journal)) data.journal = [];
     if (!Array.isArray(data.notes)) data.notes = [];
     if (!Array.isArray(data.sources)) data.sources = [];
+    if (!Array.isArray(data.annotations)) data.annotations = [];
+    if (!Array.isArray(data.collections)) data.collections = [];
+    if (!Array.isArray(data.translations)) data.translations = [];
     data.books = data.books.filter(function (b) { return b && typeof b === 'object'; });
     data.journal = data.journal.filter(function (b) { return b && typeof b === 'object'; });
     data.notes = data.notes.filter(function (b) { return b && typeof b === 'object'; });
     data.sources = data.sources.filter(function (b) { return b && typeof b === 'object'; });
+    data.annotations = data.annotations.filter(function (b) { return b && typeof b === 'object'; });
+    data.collections = data.collections.filter(function (b) { return b && typeof b === 'object'; });
+    data.translations = data.translations.filter(function (b) { return b && typeof b === 'object'; });
     return data;
   };
 
   E.Backup.summary = function (data) {
     return {
       books: data.books.length, journal: data.journal.length, notes: data.notes.length, sources: data.sources.length,
+      annotations: data.annotations.length, collections: data.collections.length, translations: data.translations.length,
       exportedAt: num(data.exportedAt, 0), name: (data.profile && data.profile.name) || ''
     };
   };
@@ -161,10 +202,14 @@
       progress: (raw.progress && typeof raw.progress === 'object') ? raw.progress : null,
       bookmark: (raw.bookmark && typeof raw.bookmark === 'object') ? raw.bookmark : null,
       lastReadAt: num(raw.lastReadAt, 0), addedAt: num(raw.addedAt, 0), updatedAt: num(raw.updatedAt, 0),
-      sourceId: raw.sourceId ? str(raw.sourceId) : null, ref: null
+      sourceId: raw.sourceId ? str(raw.sourceId) : null, ref: null,
+      favorite: !!raw.favorite,
+      tags: Array.isArray(raw.tags) ? raw.tags.map(function (t) { return str(t).trim().slice(0, 30); }).filter(Boolean).slice(0, 40) : [],
+      originalBookId: raw.originalBookId ? str(raw.originalBookId) : null,
+      translatedWith: str(raw.translatedWith).slice(0, 160)
     };
     if (raw.ref && typeof raw.ref === 'object' && raw.ref.kind === 'cloud' && raw.ref.url) {
-      b.ref = { kind: 'cloud', url: str(raw.ref.url), name: str(raw.ref.name) || b.fileName, headers: {}, provider: (raw.ref.provider === 'drive' || raw.ref.provider === 'box') ? raw.ref.provider : null };
+      b.ref = { kind: 'cloud', url: str(raw.ref.url), name: str(raw.ref.name) || b.fileName, headers: {}, provider: (raw.ref.provider === 'drive' || raw.ref.provider === 'box' || raw.ref.provider === 'opds') ? raw.ref.provider : null };
     }
     let cover = null;
     if (typeof raw.cover === 'string' && raw.cover.indexOf('data:image/') === 0 && raw.cover.length <= COVER_MAX * 1.4 + 400) {
@@ -181,16 +226,20 @@
       journal: { added: 0, updated: 0, kept: 0 },
       notes: { added: 0, updated: 0, kept: 0 },
       sources: { added: 0, updated: 0 },
+      annotations: { added: 0, updated: 0, kept: 0 },
+      collections: { added: 0, updated: 0 },
+      translations: { added: 0, updated: 0, kept: 0 },
       settings: false
     };
 
     // copia de la estantería actual: al reemplazar, los archivos que ya están en el móvil se conservan
     const prev = (E.S.books || []).slice();
     if (mode === 'replace') {
-      for (const st of ['books', 'journal', 'notes', 'sources']) await E.DB.clear(st);
-      E.S.books = []; E.S.journal = []; E.S.notes = []; E.S.sources = [];
+      for (const st of ['books', 'journal', 'notes', 'sources', 'annotations', 'translations', 'collections']) await E.DB.clear(st);
+      E.S.books = []; E.S.journal = []; E.S.notes = []; E.S.sources = []; E.S.annotations = []; E.S.translations = []; E.S.collections = [];
       // los ajustes también se reemplazan: se parte de los valores por defecto y luego se aplica la copia
-      E.S.settings = { reader: { size: 20, theme: 'sepia', turn: 'flip' }, library: { sort: 'recent', filter: 'todo' }, profile: { name: '' } };
+      E.S.settings = E.SETTINGS_DEFAULT ? E.SETTINGS_DEFAULT() : { reader: { size: 20, theme: 'sepia', turn: 'flip', font: 'newsreader', margin: 'normal', lh: 'normal', mode: 'paginated' }, library: { sort: 'recent', filter: 'todo', view: 'grid' }, profile: { name: '' }, openrouter: { model: '', target: 'es', style: 'natural', block: 2400, ctxPrev: 300, ctxNext: 200, retries: 2, glossary: '' } };
+      E.S.settings.profile = { name: '' };
     }
 
     /* perfil y ajustes */
@@ -202,6 +251,8 @@
     if (data.settings && typeof data.settings === 'object') {
       if (data.settings.reader && typeof data.settings.reader === 'object') S.reader = Object.assign({}, S.reader || {}, data.settings.reader);
       if (data.settings.library && typeof data.settings.library === 'object') S.library = Object.assign({}, S.library || {}, data.settings.library);
+      if (data.settings.openrouter && typeof data.settings.openrouter === 'object') S.openrouter = Object.assign({}, S.openrouter || {}, cleanOR(data.settings.openrouter));
+      if (S.openrouter) delete S.openrouter.apiKey;
     }
     if (E.saveSettings) await E.saveSettings();
     res.settings = true;
@@ -210,10 +261,11 @@
     for (const raw of data.sources) {
       if (!raw.url) continue;
       const src = {
-        id: str(raw.id) || E.uid(), type: raw.type === 'webdav' ? 'webdav' : 'url',
+        id: str(raw.id) || E.uid(), type: ['webdav', 'web', 'drive', 'box', 'opds'].indexOf(raw.type) >= 0 ? raw.type : 'url',
         name: str(raw.name), url: str(raw.url), user: str(raw.user), pass: '',
         addedAt: num(raw.addedAt, 0) || Date.now(), lastCount: num(raw.lastCount, 0)
       };
+      if (src.type === 'drive' || src.type === 'box') { src.folderId = raw.folderId ? str(raw.folderId) : null; if (raw.token) src.token = str(raw.token); }
       const cur = (E.S.sources || []).find(function (s) { return s.id === src.id || s.url === src.url; });
       if (cur) {
         const keepPass = cur.pass || '';
@@ -244,6 +296,7 @@
         cur.synopsis = b.synopsis; cur.genre = b.genre;
         if (Object.keys(b.meta).length) cur.meta = b.meta;
         cur.rating = b.rating; cur.status = b.status; cur.note = b.note;
+        cur.favorite = b.favorite; cur.tags = b.tags; cur.originalBookId = b.originalBookId; cur.translatedWith = b.translatedWith;
         // progreso y marcador: gana el más reciente de los dos
         if (b.progress && (!cur.progress || num(b.progress.updatedAt, 0) >= num(cur.progress.updatedAt, 0))) cur.progress = b.progress;
         if (b.bookmark && (!cur.bookmark || num(b.bookmark.ts, 0) >= num(cur.bookmark.ts, 0))) cur.bookmark = b.bookmark;
@@ -305,6 +358,56 @@
       } else { await E.saveNote(e); res.notes.added++; }
     }
 
+    /* v2: anotaciones (resaltados, notas y traducciones guardadas dentro de los libros) */
+    for (const raw of data.annotations) {
+      if (!raw.id || !raw.bookId) continue;
+      const a = {
+        id: str(raw.id), bookId: str(raw.bookId), chapter: num(raw.chapter, 0), locator: (raw.locator && typeof raw.locator === 'object') ? raw.locator : null,
+        quote: str(raw.quote), color: ['yellow', 'green', 'blue', 'pink'].indexOf(raw.color) >= 0 ? raw.color : 'yellow', note: str(raw.note),
+        type: (raw.type === 'translation' || raw.type === 'note' || raw.type === 'highlight') ? raw.type : (str(raw.note) ? 'note' : 'highlight'),
+        createdAt: num(raw.createdAt, 0) || Date.now(), updatedAt: num(raw.updatedAt, 0) || num(raw.createdAt, 0) || Date.now()
+      };
+      const cur = (mode === 'replace') ? null : (E.S.annotations || []).find(function (x) { return x.id === a.id; });
+      if (cur) {
+        if (a.updatedAt > num(cur.updatedAt, 0)) { await E.saveAnnotation(a); res.annotations.updated++; }
+        else res.annotations.kept++;
+      } else { await E.saveAnnotation(a); res.annotations.added++; }
+    }
+
+    /* v2: colecciones (listas) */
+    for (const raw of data.collections) {
+      if (!raw.name && !raw.id) continue;
+      const ids = Array.isArray(raw.bookIds) ? raw.bookIds.map(str).filter(Boolean) : [];
+      const c = { id: str(raw.id) || E.uid(), name: str(raw.name).slice(0, 60) || 'Colección', bookIds: ids, createdAt: num(raw.createdAt, 0) || Date.now(), updatedAt: num(raw.updatedAt, 0) || Date.now() };
+      const cur = (mode === 'replace') ? null : (E.S.collections || []).find(function (x) { return x.id === c.id || (x.name || '').toLowerCase() === c.name.toLowerCase(); });
+      if (cur) {
+        const merged = cur.bookIds.slice();
+        c.bookIds.forEach(function (id) { if (merged.indexOf(id) < 0) merged.push(id); });
+        cur.bookIds = merged;
+        if (c.updatedAt > num(cur.updatedAt, 0)) { cur.name = c.name; cur.updatedAt = c.updatedAt; }
+        await E.saveCollection(cur);
+        res.collections.updated++;
+      } else { await E.saveCollection(c); res.collections.added++; }
+    }
+
+    /* v2: traducciones (con sus segmentos para poder reanudar; nunca incluyen la clave) */
+    for (const raw of data.translations) {
+      if (!raw.id || !raw.bookId) continue;
+      const st = ['paused', 'done', 'cancelled', 'error'].indexOf(raw.status) >= 0 ? raw.status : 'paused';
+      const t = {
+        id: str(raw.id), bookId: str(raw.bookId), model: str(raw.model), target: str(raw.target) || 'es', style: str(raw.style) || 'natural',
+        status: st, totalBlocks: num(raw.totalBlocks, 0), doneBlocks: num(raw.doneBlocks, 0), totalChunks: num(raw.totalChunks, 0), doneChunks: num(raw.doneChunks, 0),
+        segments: (raw.segments && typeof raw.segments === 'object') ? raw.segments : {}, errors: (raw.errors && typeof raw.errors === 'object') ? raw.errors : {},
+        usage: (raw.usage && typeof raw.usage === 'object') ? raw.usage : {}, resultBookId: raw.resultBookId ? str(raw.resultBookId) : null,
+        lastError: str(raw.lastError), createdAt: num(raw.createdAt, 0) || Date.now(), updatedAt: num(raw.updatedAt, 0) || num(raw.createdAt, 0) || Date.now()
+      };
+      const cur = (mode === 'replace') ? null : (E.S.translations || []).find(function (x) { return x.id === t.id || x.bookId === t.bookId; });
+      if (cur) {
+        if (t.updatedAt > num(cur.updatedAt, 0)) { const keepStatus = cur.status === 'done' ? 'done' : t.status; await E.saveTranslation(Object.assign({}, t, { status: keepStatus, resultBookId: t.resultBookId || cur.resultBookId || null })); res.translations.updated++; }
+        else res.translations.kept++;
+      } else { await E.saveTranslation(t); res.translations.added++; }
+    }
+
     await E.loadAll();
     return res;
   };
@@ -349,7 +452,10 @@
   };
 
   E.Backup.parts = function (st) {
-    return st.books + ' ' + plural(st.books, 'libro', 'libros') + ', ' + st.journal + ' ' + plural(st.journal, 'entrada', 'entradas') + ' y ' + st.notes + ' ' + plural(st.notes, 'nota', 'notas');
+    let s = st.books + ' ' + plural(st.books, 'libro', 'libros') + ', ' + st.journal + ' ' + plural(st.journal, 'entrada', 'entradas') + ' y ' + st.notes + ' ' + plural(st.notes, 'nota', 'notas');
+    if (st.annotations) s += ' · ' + st.annotations + ' ' + plural(st.annotations, 'anotación', 'anotaciones');
+    if (st.collections) s += ' · ' + st.collections + ' ' + plural(st.collections, 'colección', 'colecciones');
+    return s;
   };
 
   E.Backup.exportNow = async function () {
@@ -406,12 +512,16 @@
     try { data = E.Backup.parse(text); }
     catch (e) { E.toast(e.message || 'El archivo no es válido', { ms: 5000 }); return null; }
     const sum = E.Backup.summary(data);
-    if (!sum.books && !sum.journal && !sum.notes && !sum.sources) {
+    if (!sum.books && !sum.journal && !sum.notes && !sum.sources && !sum.annotations && !sum.collections && !sum.translations) {
       E.toast('La copia está vacía: no tiene libros, entradas ni notas', { ms: 4400 });
       return null;
     }
 
-    const lead = 'Copia del ' + fmtWhen(sum.exportedAt) + ': ' + sum.books + ' ' + plural(sum.books, 'libro', 'libros') + ', ' + sum.journal + ' ' + plural(sum.journal, 'entrada', 'entradas') + ' y ' + sum.notes + ' ' + plural(sum.notes, 'nota', 'notas') + '. ¿Cómo quieres restaurarla?';
+    let lead = 'Copia del ' + fmtWhen(sum.exportedAt) + ': ' + sum.books + ' ' + plural(sum.books, 'libro', 'libros') + ', ' + sum.journal + ' ' + plural(sum.journal, 'entrada', 'entradas') + ' y ' + sum.notes + ' ' + plural(sum.notes, 'nota', 'notas');
+    if (sum.annotations) lead += ', ' + sum.annotations + ' ' + plural(sum.annotations, 'anotación', 'anotaciones');
+    if (sum.collections) lead += ', ' + sum.collections + ' ' + plural(sum.collections, 'colección', 'colecciones');
+    if (sum.translations) lead += ', ' + sum.translations + ' ' + plural(sum.translations, 'traducción', 'traducciones');
+    lead += '. ¿Cómo quieres restaurarla?';
     const html = '<div class="sheet-head"><h2 class="serif">Importar copia</h2><button class="close" data-close aria-label="Cerrar">' + E.ic('x') + '</button></div>' +
       '<p class="lead">' + E.esc(lead) + '</p>' +
       '<div class="bk-opts">' +
@@ -462,7 +572,11 @@
     rows += row(plural(j.added + j.updated, 'entrada del diario', 'entradas del diario'), j.added + j.updated, det(j.added, j.updated, plural(j.added, 'nueva', 'nuevas'), plural(j.updated, 'actualizada', 'actualizadas')));
     rows += row(plural(n.added + n.updated, 'nota', 'notas'), n.added + n.updated, det(n.added, n.updated, plural(n.added, 'nueva', 'nuevas'), plural(n.updated, 'actualizada', 'actualizadas')));
     if (s.added + s.updated) rows += row(plural(s.added + s.updated, 'fuente', 'fuentes'), s.added + s.updated, det(s.added, s.updated, plural(s.added, 'nueva', 'nuevas'), plural(s.updated, 'actualizada', 'actualizadas')));
-    rows += '<div class="bk-row bk-row-set"><span class="bk-num">' + E.ic('check') + '</span><span class="bk-lab"><b>Perfil y ajustes</b><small>' + (data && data.profile && data.profile.name ? 'Nombre: ' + E.esc(data.profile.name) + ' · ' : '') + 'lector y librería restaurados</small></span></div>';
+    const an = res.annotations || { added: 0, updated: 0, kept: 0 }, co = res.collections || { added: 0, updated: 0 }, tr = res.translations || { added: 0, updated: 0, kept: 0 };
+    if (an.added + an.updated + an.kept) rows += row(plural(an.added + an.updated + an.kept, 'anotación', 'anotaciones'), an.added + an.updated + an.kept, det(an.added, an.updated, plural(an.added, 'nueva', 'nuevas'), plural(an.updated, 'actualizada', 'actualizadas')));
+    if (co.added + co.updated) rows += row(plural(co.added + co.updated, 'colección', 'colecciones'), co.added + co.updated, det(co.added, co.updated, plural(co.added, 'nueva', 'nuevas'), plural(co.updated, 'actualizada', 'actualizadas')));
+    if (tr.added + tr.updated + tr.kept) rows += row(plural(tr.added + tr.updated + tr.kept, 'traducción', 'traducciones'), tr.added + tr.updated + tr.kept, det(tr.added, tr.updated, plural(tr.added, 'nueva', 'nuevas'), plural(tr.updated, 'actualizada', 'actualizadas')));
+    rows += '<div class="bk-row bk-row-set"><span class="bk-num">' + E.ic('check') + '</span><span class="bk-lab"><b>Perfil y ajustes</b><small>' + (data && data.profile && data.profile.name ? 'Nombre: ' + E.esc(data.profile.name) + ' · ' : '') + 'lector, librería y OpenRouter restaurados (la clave de OpenRouter no viaja en la copia)</small></span></div>';
 
     const noFile = b.noFile;
     const note = noFile

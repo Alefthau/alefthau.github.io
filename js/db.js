@@ -3,7 +3,7 @@
   'use strict';
   const E = window.Estante;
   const NAME = 'estante';
-  const VERSION = 1;
+  const VERSION = 2;
   let dbp = null;
 
   function open() {
@@ -17,6 +17,9 @@
         if (!db.objectStoreNames.contains('notes')) db.createObjectStore('notes', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('sources')) db.createObjectStore('sources', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv', { keyPath: 'k' });
+        if (!db.objectStoreNames.contains('annotations')) db.createObjectStore('annotations', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('translations')) db.createObjectStore('translations', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('collections')) db.createObjectStore('collections', { keyPath: 'id' });
       };
       req.onsuccess = function () { resolve(req.result); };
       req.onerror = function () { reject(req.error); };
@@ -56,21 +59,35 @@
     journal: [],
     notes: [],
     sources: [],
+    annotations: [],
+    translations: [],
+    collections: [],
     settings: {
-      reader: { size: 20, theme: 'sepia', turn: 'flip' },
-      library: { sort: 'recent', filter: 'todo' },
-      profile: { name: 'Clara' }
+      reader: { size: 20, theme: 'sepia', turn: 'flip', font: 'newsreader', margin: 'normal', lh: 'normal', mode: 'paginated' },
+      library: { sort: 'recent', filter: 'todo', view: 'grid' },
+      profile: { name: 'Clara' },
+      openrouter: { model: '', target: 'es', style: 'natural', block: 2400, ctxPrev: 300, ctxNext: 200, retries: 2, glossary: '' }
     },
     ready: false
   };
+  const SETTINGS_DEFAULT = JSON.parse(JSON.stringify(E.S.settings));
+  E.SETTINGS_DEFAULT = function () { return JSON.parse(JSON.stringify(SETTINGS_DEFAULT)); };
 
   E.loadAll = function () {
-    return Promise.all([DB.all('books'), DB.all('journal'), DB.all('notes'), DB.all('sources'), DB.kvGet('settings', null)]).then(function (r) {
+    return Promise.all([DB.all('books'), DB.all('journal'), DB.all('notes'), DB.all('sources'), DB.kvGet('settings', null), DB.all('annotations'), DB.all('translations'), DB.all('collections')]).then(function (r) {
       E.S.books = (r[0] || []).filter(function (b) { return !b.deleted; });
       E.S.journal = r[1] || [];
       E.S.notes = r[2] || [];
       E.S.sources = r[3] || [];
-      if (r[4]) E.S.settings = Object.assign(E.S.settings, r[4]);
+      if (r[4]) E.S.settings = Object.assign({}, SETTINGS_DEFAULT, r[4]);
+      // los ajustes nuevos pueden faltar en instalaciones anteriores: se completan con los valores por defecto
+      ['reader', 'library', 'profile', 'openrouter'].forEach(function (k) {
+        E.S.settings[k] = Object.assign({}, SETTINGS_DEFAULT[k], E.S.settings[k] || {});
+      });
+      if (E.S.settings.openrouter && E.S.settings.openrouter.apiKey) delete E.S.settings.openrouter.apiKey;
+      E.S.annotations = r[5] || [];
+      E.S.translations = r[6] || [];
+      E.S.collections = r[7] || [];
       // la URL de la portada se crea de nuevo en cada sesión (las de antes ya no existen)
       E.S.books.forEach(function (b) {
         if (b.coverBlob) { try { b._coverUrl = URL.createObjectURL(b.coverBlob); } catch (e) { b._coverUrl = ''; } }
@@ -157,6 +174,64 @@
     return DB.del('sources', id).then(function () {
       const i = E.S.sources.findIndex(function (s) { return s.id === id; });
       if (i >= 0) E.S.sources.splice(i, 1);
+    });
+  };
+
+  /* ---- v2.0: anotaciones (resaltados, notas y traducciones guardadas) ---- */
+  E.saveAnnotation = function (ann) {
+    return DB.put('annotations', ann).then(function () {
+      const i = E.S.annotations.findIndex(function (a) { return a.id === ann.id; });
+      if (i >= 0) E.S.annotations[i] = ann; else E.S.annotations.push(ann);
+      return ann;
+    });
+  };
+  E.removeAnnotation = function (id) {
+    return DB.del('annotations', id).then(function () {
+      const i = E.S.annotations.findIndex(function (a) { return a.id === id; });
+      if (i >= 0) E.S.annotations.splice(i, 1);
+    });
+  };
+  E.annotationsOf = function (bookId) {
+    return E.S.annotations.filter(function (a) { return a.bookId === bookId; });
+  };
+  E.removeAnnotationsOfBook = function (bookId) {
+    const list = E.annotationsOf(bookId);
+    return Promise.all(list.map(function (a) { return E.removeAnnotation(a.id); }));
+  };
+
+  /* ---- v2.0: traducciones (trabajos por capítulos y bloques, con segmentos para reanudar) ---- */
+  E.saveTranslation = function (tr) {
+    return DB.put('translations', tr).then(function () {
+      const i = E.S.translations.findIndex(function (t) { return t.id === tr.id; });
+      if (i >= 0) E.S.translations[i] = tr; else E.S.translations.push(tr);
+      return tr;
+    });
+  };
+  E.removeTranslation = function (id) {
+    return DB.del('translations', id).then(function () {
+      const i = E.S.translations.findIndex(function (t) { return t.id === id; });
+      if (i >= 0) E.S.translations.splice(i, 1);
+    });
+  };
+  E.translationOfBook = function (bookId) {
+    return E.S.translations.find(function (t) { return t.bookId === bookId; }) || null;
+  };
+  E.translationByResult = function (bookId) {
+    return E.S.translations.find(function (t) { return t.resultBookId === bookId; }) || null;
+  };
+
+  /* ---- v2.0: colecciones (listas del usuario) ---- */
+  E.saveCollection = function (col) {
+    return DB.put('collections', col).then(function () {
+      const i = E.S.collections.findIndex(function (c) { return c.id === col.id; });
+      if (i >= 0) E.S.collections[i] = col; else E.S.collections.push(col);
+      return col;
+    });
+  };
+  E.removeCollection = function (id) {
+    return DB.del('collections', id).then(function () {
+      const i = E.S.collections.findIndex(function (c) { return c.id === id; });
+      if (i >= 0) E.S.collections.splice(i, 1);
     });
   };
 })();

@@ -935,6 +935,359 @@
       content: { type: 'reflow', chapters: chapters }
     };
   }
+  /* ---------- TXT, Markdown y RTF (v2.0) ---------- */
+  function decodeTextBytes(buf) {
+    const u8 = new Uint8Array(buf);
+    if (u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) return new TextDecoder('utf-8').decode(u8.subarray(3));
+    if (u8[0] === 0xFF && u8[1] === 0xFE) return new TextDecoder('utf-16le').decode(u8.subarray(2));
+    if (u8[0] === 0xFE && u8[1] === 0xFF) return new TextDecoder('utf-16be').decode(u8.subarray(2));
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(u8); }
+    catch (e) { return new TextDecoder('windows-1252').decode(u8); }
+  }
+  const TXT_HEAD = /^(cap[ií]tulo|cap\.|chapter|parte|part|libro|book|secci[oó]n|section|pr[oó]logo|prologue|ep[ií]logo|epilogue|introducci[oó]n|introduction|ap[eé]ndice|appendix|acto|act|escena|scene)\b/i;
+  function txtHeading(line) {
+    const t = line.trim();
+    if (!t || t.length > 70) return false;
+    if (/[.!?;:]$/.test(t)) return false;
+    if (TXT_HEAD.test(t)) return true;
+    // línea en mayúsculas (con al menos una letra) que no sea una frase larga
+    const letters = t.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/g, '');
+    if (letters.length >= 2 && letters === letters.toUpperCase() && t.split(/\s+/).length <= 8) return true;
+    return false;
+  }
+  function txtToChapters(text, fallbackTitle) {
+    const raw = String(text || '').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ').replace(/[\t\f\v]+/g, ' ');
+    const lines = raw.split('\n');
+    // bloques separados por líneas en blanco
+    const blocks = [];
+    let cur = [];
+    lines.forEach(function (l) {
+      if (!l.trim()) { if (cur.length) { blocks.push(cur); cur = []; } }
+      else cur.push(l);
+    });
+    if (cur.length) blocks.push(cur);
+    if (!blocks.length) return [];
+    // si no hay líneas en blanco (un párrafo por línea), cada línea es un párrafo
+    let paras;
+    if (blocks.length === 1 && blocks[0].length > 1) paras = blocks[0].map(function (l) { return [l]; });
+    else paras = blocks;
+    const chapters = [];
+    let ch = null, pre = [];
+    function open(title) { ch = { title: title, paras: [] }; chapters.push(ch); }
+    function flushPre() {
+      if (pre.length) {
+        if (ch) ch.paras = ch.paras.concat(pre);
+        else { open(fallbackTitle || 'Texto'); ch.paras = pre.slice(); }
+        pre = [];
+      }
+    }
+    paras.forEach(function (p) {
+      if (p.length === 1 && txtHeading(p[0])) {
+        if (ch) { ch.paras = ch.paras.concat(pre); }
+        pre = [];
+        open(p[0].trim());
+        return;
+      }
+      pre.push(p.join(' ').replace(/\s+/g, ' ').trim());
+    });
+    if (pre.length) {
+      if (ch) ch.paras = ch.paras.concat(pre);
+      else { open(fallbackTitle || 'Texto'); ch.paras = pre.slice(); }
+    }
+    return chapters.map(function (c) {
+      const html = c.paras.filter(Boolean).map(function (t) { return '<p>' + E.esc(t) + '</p>'; }).join('');
+      return { kicker: '', title: c.title || fallbackTitle || 'Texto', html: addDropcap(html) };
+    }).filter(function (c) { return E.htmlToText(c.html).length > 0; });
+  }
+  function parseTXT(buf, peek, fileName) {
+    const text = decodeTextBytes(buf);
+    if (!text.trim()) throw new Error('El archivo de texto está vacío.');
+    const base = String(fileName || '').replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
+    const firstLine = text.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean)[0] || '';
+    let title = base;
+    if (firstLine && firstLine.length <= 70 && !/[.!?;:]$/.test(firstLine) && /^[A-ZÁÉÍÓÚÑ¿¡"«]/.test(firstLine) && firstLine.split(/\s+/).length <= 8) {
+      // la primera línea suele ser el título cuando el archivo se llama como un número o «texto»
+      if (!base || /^(\d+|texto|documento|book|libro)$/i.test(base)) title = firstLine;
+    }
+    return {
+      format: 'txt',
+      meta: { title: title, author: '', authors: [], publisher: '', year: '', pages: 0, isbn: '', language: '', synopsis: '', genre: '' },
+      coverBlob: null,
+      content: peek ? null : { type: 'reflow', chapters: txtToChapters(text, title) }
+    };
+  }
+  function mdInline(s) {
+    return s
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/\*\*\*([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/__([^_]+)__/g, '<strong>$1</strong>')
+      .replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, '$1<em>$2</em>')
+      .replace(/(^|[^_\w])_([^_\s][^_]*?)_(?![\w_])/g, '$1<em>$2</em>')
+      .replace(/~~([^~]+)~~/g, '$1')
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '')
+      .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function (m, txt, url) {
+        return /^https?:\/\//i.test(url) ? '<a href="' + url + '">' + txt + '</a>' : txt;
+      })
+      .replace(/&lt;((?:https?:\/\/|mailto:)[^>\s]+)&gt;/g, function (m, url) {
+        return '<a href="' + url + '">' + url.replace(/^mailto:/, '') + '</a>';
+      });
+  }
+  function mdToHtml(text) {
+    const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+    const out = [];
+    let i = 0, para = [];
+    function flushPara() {
+      if (!para.length) return;
+      const t = mdInline(E.esc(para.join(' ').trim()));
+      if (t.trim()) out.push('<p>' + t + '</p>');
+      para = [];
+    }
+    while (i < lines.length) {
+      const line = lines[i];
+      if (/^\s*```/.test(line)) {
+        flushPara();
+        const code = [];
+        i++;
+        while (i < lines.length && !/^\s*```/.test(lines[i])) { code.push(lines[i]); i++; }
+        i++;
+        out.push('<p>' + E.esc(code.join(' ').replace(/\s+/g, ' ').trim()) + '</p>');
+        continue;
+      }
+      if (!line.trim()) { flushPara(); i++; continue; }
+      let m = line.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/);
+      if (m) {
+        flushPara();
+        const lvl = Math.min(3, m[1].length);
+        out.push('<h' + lvl + '>' + mdInline(E.esc(m[2].trim())) + '</h' + lvl + '>');
+        i++;
+        continue;
+      }
+      if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { flushPara(); out.push('<hr/>'); i++; continue; }
+      if (/^\s*>/.test(line)) {
+        flushPara();
+        const q = [];
+        while (i < lines.length && /^\s*>/.test(lines[i])) { q.push(lines[i].replace(/^\s*>\s?/, '')); i++; }
+        out.push('<blockquote><p>' + mdInline(E.esc(q.join(' ').trim())) + '</p></blockquote>');
+        continue;
+      }
+      if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
+        flushPara();
+        const ordered = /^\s*\d+[.)]\s+/.test(line);
+        const items = [];
+        while (i < lines.length && /^\s*([-*+]|\d+[.)])\s+/.test(lines[i])) {
+          let it = lines[i].replace(/^\s*([-*+]|\d+[.)])\s+/, '');
+          i++;
+          while (i < lines.length && lines[i].trim() && !/^\s*([-*+]|\d+[.)])\s+/.test(lines[i]) && !/^#{1,6}\s/.test(lines[i])) { it += ' ' + lines[i].trim(); i++; }
+          items.push('<li>' + mdInline(E.esc(it.trim())) + '</li>');
+        }
+        out.push((ordered ? '<ol>' : '<ul>') + items.join('') + (ordered ? '</ol>' : '</ul>'));
+        continue;
+      }
+      para.push(line.trim());
+      i++;
+    }
+    flushPara();
+    return out.join('\n');
+  }
+  function parseMD(buf, peek, fileName) {
+    const text = decodeTextBytes(buf);
+    if (!text.trim()) throw new Error('El archivo Markdown está vacío.');
+    const base = String(fileName || '').replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
+    let html = mdToHtml(text);
+    html = tidyBlocks(html);
+    if (!E.htmlToText(html)) throw new Error('El documento no tiene texto legible.');
+    return {
+      format: 'md',
+      meta: { title: '', author: '', authors: [], publisher: '', year: '', pages: 0, isbn: '', language: '', synopsis: '', genre: '' },
+      coverBlob: null,
+      content: peek ? null : { type: 'reflow', chapters: splitByHeadings(html, base || 'Documento') }
+    };
+  }
+  /* RTF: interpretador mínimo (párrafos, negrita, cursiva, títulos, escapes \'hh y \uN) */
+  const CP1252_HI = '\u20ac\u0081\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u008d\u017d\u008f\u0090\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u009d\u017e\u0178';
+  function cp1252Byte(b) { return b >= 0x80 && b <= 0x9f ? CP1252_HI.charAt(b - 0x80) : String.fromCharCode(b); }
+  const RTF_SKIP = /^(fonttbl|colortbl|stylesheet|info|pict|header|headerl|headerr|headerf|footer|footerl|footerr|footerf|footnote|annotation|listtable|listoverridetable|revtbl|rsidtbl|generator|xmlnstbl|themedata|colorschememapping|latentstyles|datastore|object|fldinst|filetbl|revtbl|pgdsctbl|operator|author|company|title|subject|keywords|comment|doccomm|atnid|atnauthor|atnref|atntime|atnicn|listpicture|listname|listlevel|listid|listoverride|pn|pntext|shp|shpinst|sp|sn|sv|themedata|colorSchMapping|panose|fchars|lfolevel)$/i;
+  function parseRTF(buf) {
+    const s = latin1(buf, 0, buf.byteLength);
+    if (s.indexOf('{\\rtf') !== 0) throw new Error('No parece un archivo RTF.');
+    const paras = [];
+    let runs = [], cur = '';
+    let st = { b: false, i: false, ul: false, skip: false, uc: 1, outline: -1 };
+    const stack = [];
+    let i = 0, n = s.length, pendingSkipChars = 0, fallbackChars = 0;
+    function flushRun() {
+      if (cur) { runs.push({ t: cur, b: st.b, i: st.i, u: st.ul }); cur = ''; }
+    }
+    function endPara() {
+      flushRun();
+      const text = runs.map(function (r) { return r.t; }).join('').replace(/\s+/g, ' ').trim();
+      const allBold = runs.length > 0 && runs.filter(function (r) { return r.t.trim(); }).every(function (r) { return r.b; });
+      paras.push({ text: text, runs: runs.slice(), bold: allBold, outline: st.outline });
+      runs = [];
+    }
+    function pushChar(ch) {
+      if (st.skip) return;
+      if (pendingSkipChars > 0) { pendingSkipChars--; return; }
+      cur += ch;
+    }
+    while (i < n) {
+      const c = s[i];
+      if (c === '{') {
+        flushRun();
+        stack.push(Object.assign({}, st));
+        i++;
+        // \* : destino desconocido que hay que ignorar
+        if (s[i] === '\\' && s[i + 1] === '*') { st.skip = true; i += 2; }
+        continue;
+      }
+      if (c === '}') {
+        flushRun();
+        if (stack.length) st = stack.pop();
+        i++;
+        continue;
+      }
+      if (c === '\\') {
+        const nx = s[i + 1];
+        if (nx === '\\' || nx === '{' || nx === '}') { pushChar(nx); i += 2; continue; }
+        if (nx === '~') { pushChar('\u00a0'); i += 2; continue; }
+        if (nx === '_' || nx === '-') { i += 2; continue; }
+        if (nx === '*') { st.skip = true; i += 2; continue; }
+        if (nx === '\'') {
+          const h = parseInt(s.substr(i + 2, 2), 16);
+          if (!isNaN(h)) pushChar(cp1252Byte(h));
+          i += 4;
+          continue;
+        }
+        if (nx === '\n' || nx === '\r') { endPara(); i += 2; continue; }
+        // palabra de control
+        let j = i + 1;
+        while (j < n && /[a-zA-Z]/.test(s[j])) j++;
+        const word = s.slice(i + 1, j);
+        let k = j;
+        if (s[k] === '-') k++;
+        while (k < n && /[0-9]/.test(s[k])) k++;
+        const arg = k > j ? parseInt(s.slice(j, k), 10) : null;
+        if (s[k] === ' ') k++;
+        i = k;
+        if (RTF_SKIP.test(word)) { st.skip = true; continue; }
+        switch (word) {
+          case 'par': case 'sect': case 'page': case 'row': endPara(); break;
+          case 'line': flushRun(); cur += ' '; break;
+          case 'tab': pushChar(' '); break;
+          case 'b': flushRun(); st.b = arg !== 0; break;
+          case 'i': flushRun(); st.i = arg !== 0; break;
+          case 'ul': flushRun(); st.ul = arg !== 0; break;
+          case 'ulnone': flushRun(); st.ul = false; break;
+          case 'plain': flushRun(); st.b = false; st.i = false; st.ul = false; st.outline = -1; break;
+          case 'pard': flushRun(); st.outline = -1; break;
+          case 'outlinelevel': st.outline = arg == null ? -1 : arg; break;
+          case 'uc': st.uc = arg == null ? 1 : arg; break;
+          case 'u': {
+            let code = arg == null ? 0 : arg;
+            if (code < 0) code += 65536;
+            pushChar(String.fromCharCode(code));
+            pendingSkipChars = st.uc;
+            break;
+          }
+          case 'emdash': pushChar('\u2014'); break;
+          case 'endash': pushChar('\u2013'); break;
+          case 'lquote': pushChar('\u2018'); break;
+          case 'rquote': pushChar('\u2019'); break;
+          case 'ldblquote': pushChar('\u201c'); break;
+          case 'rdblquote': pushChar('\u201d'); break;
+          case 'bullet': pushChar('\u2022'); break;
+          case 'bin': if (arg) i += arg; break;
+          default: break;
+        }
+        continue;
+      }
+      if (c === '\r' || c === '\n') { i++; continue; }
+      pushChar(c);
+      i++;
+    }
+    endPara();
+    return paras.filter(function (p) { return p.text || p.runs.length; });
+  }
+  function parseRTFBook(buf, peek, fileName) {
+    const raw = latin1(buf, 0, Math.min(buf.byteLength, 20000));
+    let title = '', author = '';
+    const mt = raw.match(/\\title\s+((?:[^\\{}]|\\'[0-9a-fA-F]{2}|\\[a-z]+-?\d* ?)*)/);
+    if (mt) title = mt[1].replace(/\\'([0-9a-fA-F]{2})/g, function (_, h) { return cp1252Byte(parseInt(h, 16)); }).replace(/\\[a-z]+-?\d* ?/g, '').replace(/[{}]/g, '').trim();
+    const ma = raw.match(/\\author\s+((?:[^\\{}]|\\'[0-9a-fA-F]{2}|\\[a-z]+-?\d* ?)*)/);
+    if (ma) author = ma[1].replace(/\\'([0-9a-fA-F]{2})/g, function (_, h) { return cp1252Byte(parseInt(h, 16)); }).replace(/\\[a-z]+-?\d* ?/g, '').replace(/[{}]/g, '').trim();
+    const base = String(fileName || '').replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
+    const meta = { title: title || '', author: author || '', authors: author ? [author] : [], publisher: '', year: '', pages: 0, isbn: '', language: '', synopsis: '', genre: '' };
+    if (peek) return { format: 'rtf', meta: meta, coverBlob: null, content: null };
+    const paras = parseRTF(buf);
+    if (!paras.length) throw new Error('No se encontró texto en este RTF.');
+    const out = paras.map(function (p) {
+      if (!p.text) return '';
+      const isHead = (p.outline >= 0 && p.outline <= 2 && p.text.length <= 120) || (p.bold && p.text.length <= 70 && !/[.!?;:]$/.test(p.text) && p.runs.length <= 2);
+      if (isHead) return '<h2>' + E.esc(p.text) + '</h2>';
+      let h = '';
+      p.runs.forEach(function (r) {
+        let t = E.esc(r.t);
+        if (!t.trim() && !/[^\s]/.test(t)) { h += t; return; }
+        if (r.u) t = '<u>' + t + '</u>';
+        if (r.i) t = '<em>' + t + '</em>';
+        if (r.b) t = '<strong>' + t + '</strong>';
+        h += t;
+      });
+      h = h.replace(/\s+/g, ' ').trim();
+      return h ? '<p>' + h + '</p>' : '';
+    }).join('');
+    const html = tidyBlocks(out);
+    if (!E.htmlToText(html)) throw new Error('No se encontró texto en este RTF.');
+    return { format: 'rtf', meta: meta, coverBlob: null, content: { type: 'reflow', chapters: splitByHeadings(html, meta.title || base || 'Documento') } };
+  }
+
+  /* ---------- AZW3 (Kindle): parte MOBI clásica y KF8 sencillo ---------- */
+  async function parseAZW3(buf, peek, fileName) {
+    if (buf.byteLength < 100) throw new Error('Archivo AZW3 no válido.');
+    const dv = new DataView(buf);
+    if (latin1(buf, 60, 8).indexOf('BOOK') !== 0 && latin1(buf, 60, 8).indexOf('TEXt') !== 0) throw new Error('No parece un archivo AZW3/MOBI.');
+    const nrec = dv.getUint16(76);
+    function recOff(i) { return dv.getUint32(78 + i * 8); }
+    const rec0 = buf.slice(recOff(0), recOff(1));
+    const d0 = new DataView(rec0);
+    const encryption = d0.getUint16(12);
+    if (encryption !== 0) throw new Error('Este AZW3 tiene DRM y no se puede abrir. Solo se leen libros sin protección.');
+    let version = 0, hlen = 0;
+    if (rec0.byteLength > 40 && latin1(rec0, 16, 4) === 'MOBI') {
+      hlen = d0.getUint32(20);
+      version = d0.getUint32(36);
+    }
+    // 1) AZW3 con parte MOBI clásica (archivos duales): se lee como un MOBI normal
+    if (version && version < 8) {
+      const r = await parseMOBI(buf, peek);
+      r.format = 'azw3';
+      return r;
+    }
+    if (peek) {
+      // metadatos mínimos: se leen del EXTH si está
+      let title = '', author = '';
+      try {
+        if (rec0.byteLength > 16 + hlen && latin1(rec0, 16 + hlen, 4) === 'EXTH') {
+          const exthLen = d0.getUint32(16 + hlen + 4), count = d0.getUint32(16 + hlen + 8);
+          let p = 16 + hlen + 12; const end = Math.min(rec0.byteLength, 16 + hlen + (exthLen || 12));
+          for (let i = 0; i < count && p + 8 <= end; i++) {
+            const type = d0.getUint32(p), len = d0.getUint32(p + 4);
+            if (len < 8 || p + len > end) break;
+            const val = new Uint8Array(rec0.slice(p + 8, p + len));
+            if (type === 100) author = decodeBytes(val.buffer, 65001).replace(/\0/g, '').trim();
+            if (type === 503) title = decodeBytes(val.buffer, 65001).replace(/\0/g, '').trim();
+            p += len;
+          }
+        }
+      } catch (e) { /* sin metadatos */ }
+      return { format: 'azw3', meta: { title: title, author: author, authors: author ? [author] : [], publisher: '', year: '', pages: 0, isbn: '', language: '', synopsis: '', genre: '' }, coverBlob: null, content: null };
+    }
+    // 2) AZW3 solo KF8 (sin parte MOBI clásica): el texto va partido en esqueleto y fragmentos que se
+    //    recomponen con reglas internas del formato. No se intenta adivinar: se rechaza con un mensaje claro.
+    throw new Error('Este AZW3 es solo KF8 (sin la parte MOBI clásica) y no se puede reconstruir con garantías. Conviértelo a EPUB para leerlo.');
+  }
+
   /* ---------- entrada principal ---------- */
   E.Parsers = {
     parse: async function (buf, fileName) {
@@ -949,7 +1302,11 @@
         case 'doc': return parseDOC(buf);
         case 'mobi': return await parseMOBI(buf);
         case 'fb2': return await parseFB2(buf);
-        default: throw new Error('Formato no compatible (.' + ext + '). Se admiten EPUB, PDF, CBZ/CBR, DOC/DOCX, MOBI y FB2.');
+        case 'txt': return parseTXT(buf, false, fileName);
+        case 'md': case 'markdown': return parseMD(buf, false, fileName);
+        case 'rtf': return parseRTFBook(buf, false, fileName);
+        case 'azw3': return await parseAZW3(buf, false, fileName);
+        default: throw new Error('Formato no compatible (.' + ext + '). Se admiten EPUB, PDF, CBZ/CBR, DOC/DOCX, MOBI, AZW3, FB2, TXT, MD y RTF.');
       }
     },
     /* Lectura ligera para la importación perezosa: sólo metadatos y portada.
@@ -967,7 +1324,11 @@
         case 'doc': r = parseDOC(buf, true); break;
         case 'mobi': r = await parseMOBI(buf, true); break;
         case 'fb2': r = await parseFB2(buf, true); break;
-        default: throw new Error('Formato no compatible (.' + ext + '). Se admiten EPUB, PDF, CBZ/CBR, DOC/DOCX, MOBI y FB2.');
+        case 'txt': r = parseTXT(buf, true, fileName); break;
+        case 'md': case 'markdown': r = parseMD(buf, true, fileName); break;
+        case 'rtf': r = parseRTFBook(buf, true, fileName); break;
+        case 'azw3': r = await parseAZW3(buf, true, fileName); break;
+        default: throw new Error('Formato no compatible (.' + ext + '). Se admiten EPUB, PDF, CBZ/CBR, DOC/DOCX, MOBI, AZW3, FB2, TXT, MD y RTF.');
       }
       // en los formatos de texto el contenido no se guarda al indexar
       if (r && r.content && r.content.type === 'reflow') r.content = null;

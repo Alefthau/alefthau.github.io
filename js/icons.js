@@ -36,6 +36,18 @@
   <symbol id="i-arrowUR" viewBox="0 0 24 24"><path d="M7 17 17 7"/><path d="M8.5 7H17v8.5"/></symbol>
   <symbol id="i-drive" viewBox="0 0 24 24"><path d="M9.2 4.5h5.6l5.2 9-2.8 4.9H6.8L4 13.5z"/><path d="M9.2 4.5 6.8 18.4"/><path d="M15.4 4.5 18.2 13.5H6.8"/></symbol>
   <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7.6 18.5h9.6a3.7 3.7 0 0 0 .5-7.4A5.4 5.4 0 0 0 7.2 9.6a4.4 4.4 0 0 0 .4 8.9z"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.4S3.8 15.6 3.8 9.5A4.6 4.6 0 0 1 12 6.8a4.6 4.6 0 0 1 8.2 2.7c0 6.1-8.2 10.9-8.2 10.9z"/></symbol>
+  <symbol id="i-lang" viewBox="0 0 24 24"><path d="M3.5 6.2h9.2M8.1 4v2.2M10.6 6.2c-.7 3.6-2.8 6.6-6.1 8.6M6.3 8.7c1 2.1 2.6 3.9 4.8 5"/><path d="M12.5 20l3.7-9.4L19.9 20"/><path d="M13.8 16.9h4.8"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.6" y="8.6" width="11" height="11" rx="2"/><path d="M15.4 8.6V6.4a2 2 0 0 0-2-2H6.4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2.2"/></symbol>
+  <symbol id="i-marker" viewBox="0 0 24 24"><path d="M15.2 4.2l4.6 4.6-8.6 8.6H6.6v-4.6z"/><path d="M4.2 20h15.6" opacity=".55"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15.6" r="4.1"/><path d="M11 12.7l8.8-8.8"/><path d="M16.6 7.1l2.6 2.6M13.8 9.9l2 2"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 5.2v13.6L19 12z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.4 5.4v13.2M15.6 5.4v13.2"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.6 12a7.6 7.6 0 1 1-2.3-5.4"/><path d="M19.8 4.6v4.2h-4.2"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7.6 10.8 12 15.2l4.4-4.4"/><path d="M5 19.6h14"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.6" height="6.6" rx="1.4"/><rect x="13.4" y="4" width="6.6" height="6.6" rx="1.4"/><rect x="4" y="13.4" width="6.6" height="6.6" rx="1.4"/><rect x="13.4" y="13.4" width="6.6" height="6.6" rx="1.4"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M4 5.2v6.3l8.5 8.5 6.3-6.3-8.5-8.5z"/><circle cx="8.2" cy="8.8" r="1.3" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-catalog" viewBox="0 0 24 24"><path d="M4.5 5.2h5.3a2.4 2.4 0 0 1 2.2 2.4v12a2 2 0 0 0-2-1.9H4.5z"/><path d="M19.5 5.2h-5.3a2.4 2.4 0 0 0-2.2 2.4v12a2 2 0 0 1 2-1.9h5.5z"/></symbol>
 </svg>`;
   document.addEventListener('DOMContentLoaded', function () {
     document.body.insertAdjacentHTML('afterbegin', sprite);

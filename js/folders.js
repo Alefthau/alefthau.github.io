@@ -26,7 +26,7 @@
   E.importBookFile = async function (file, opts) {
     opts = opts || {};
     const ext = extOf(file.name);
-    if (E.ACCEPT_EXT.indexOf(ext) < 0) return { status: 'error', error: 'Formato no admitido (.' + (ext || '?') + '). Se admiten EPUB, PDF, CBZ, CBR, DOC, DOCX, MOBI y FB2.' };
+    if (E.ACCEPT_EXT.indexOf(ext) < 0) return { status: 'error', error: 'Formato no admitido (.' + (ext || '?') + '). Se admiten EPUB, PDF, CBZ, CBR, DOC, DOCX, MOBI, FB2, AZW3, TXT, MD y RTF.' };
     const dup = E.S.books.find(function (b) { return b.fileName === file.name && b.fileSize === file.size; });
     // si el libro ya tiene archivo, no se vuelve a importar; si viene de una copia de seguridad y aún no lo tiene, se le une
     if (dup && dup.fileBlob && dup.content) return { status: 'dup', book: dup };
@@ -75,7 +75,7 @@
   E.importBookRef = async function (ref, opts) {
     opts = opts || {};
     const ext = extOf(ref.name);
-    if (E.ACCEPT_EXT.indexOf(ext) < 0) return { status: 'error', error: 'Formato no admitido (.' + (ext || '?') + '). Se admiten EPUB, PDF, CBZ, CBR, DOC, DOCX, MOBI y FB2.' };
+    if (E.ACCEPT_EXT.indexOf(ext) < 0) return { status: 'error', error: 'Formato no admitido (.' + (ext || '?') + '). Se admiten EPUB, PDF, CBZ, CBR, DOC, DOCX, MOBI, FB2, AZW3, TXT, MD y RTF.' };
     const dup = E.S.books.find(function (b) { return b.fileName === ref.name && b.fileSize === ref.size; }) ||
       E.S.books.find(function (b) { return b.ref && b.ref.kind === 'local' && b.ref.uri === ref.uri; });
     if (dup && (dup.fileBlob || dup.ref)) return { status: 'dup', book: dup };
@@ -202,7 +202,7 @@
       ext = guessExt(fname, '');
       if (ext) fname = fname + '.' + ext;
     }
-    if (E.ACCEPT_EXT.indexOf(extOf(fname)) < 0) throw new Error('La dirección no apunta a un formato admitido (EPUB, PDF, CBZ/CBR, DOC/DOCX, MOBI o FB2).');
+    if (E.ACCEPT_EXT.indexOf(extOf(fname)) < 0) throw new Error('La dirección no apunta a un formato admitido (EPUB, PDF, CBZ/CBR, DOC/DOCX, MOBI/FB2/AZW3/TXT/MD/RTF).');
     const prov = provider || null;
     const dup = E.S.books.find(function (b) { return b.ref && b.ref.kind === 'cloud' && b.ref.url === url; }) ||
       E.S.books.find(function (b) { return b.fileName === fname && b.ref && b.ref.kind === 'cloud' && (b.ref.provider || null) === prov; });
@@ -219,6 +219,7 @@
     await E.putBook(book);
     return { status: 'ok', book: book };
   }
+  E.addCloudBook = addCloudBook;
 
   async function davList(url, user, pass) {
     const headers = { 'Depth': '1', 'Content-Type': 'application/xml; charset=utf-8' };
@@ -579,7 +580,7 @@
     const L = await boxList(link.token, link.folderId || null);
     if (!L.single) throw new Error(isFolderMsg);
     const nm = cleanName((L.raw && L.raw.name) || '');
-    if (E.ACCEPT_EXT.indexOf(extOf(nm)) < 0) throw new Error('Ese archivo de Box no es de un formato admitido (EPUB, PDF, CBZ/CBR, DOC/DOCX, MOBI o FB2).');
+    if (E.ACCEPT_EXT.indexOf(extOf(nm)) < 0) throw new Error('Ese archivo de Box no es de un formato admitido (EPUB, PDF, CBZ/CBR, DOC/DOCX, MOBI/FB2/AZW3/TXT/MD/RTF).');
     return { url: boxDl(link.token, L.raw.id), name: nm, provider: 'box' };
   }
 
@@ -642,19 +643,19 @@
       function paint() {
         const books = E.S.books.slice().sort(function (a, b) { return (b.addedAt || 0) - (a.addedAt || 0); });
         let html = '<div class="drop" id="fDrop"><div class="dic">' + E.ic('folder') + '</div><b>Añade libros a tu estantería</b>' +
-          '<small>EPUB · PDF · CBZ y CBR · DOC y DOCX · MOBI · FB2</small>' +
+          '<small>EPUB · PDF · CBZ y CBR · DOC y DOCX · MOBI · FB2 · AZW3 · TXT · MD · RTF</small>' +
           '<small style="display:block;margin-top:3px">Si eliges una carpeta, se añaden también los libros de sus subcarpetas.</small>' +
           '<div class="rowbtns"><button class="btn btn-primary" data-act="pick">' + E.ic('plus') + 'Elegir archivos</button><button class="btn btn-ghost" data-act="dir">' + E.ic('folder') + 'Elegir carpeta</button></div></div>';
 
         html += '<div class="sec-title"><h2>Fuentes</h2><small>' + (1 + E.S.sources.length) + ' activas</small></div>';
         html += '<div class="src"><div class="si">' + E.ic('note') + '</div><div class="stxt"><b>Este móvil</b><small>Lo que añades desde el dispositivo</small></div><span class="tagstate">Activa</span></div>';
         E.S.sources.forEach(function (s) {
-          html += '<div class="src" data-src="' + s.id + '"><div class="si">' + E.ic(s.type === 'webdav' || s.type === 'web' || s.type === 'drive' || s.type === 'box' ? 'folder' : 'globe') + '</div><div class="stxt"><b>' + E.esc(s.name || s.url) + '</b><small>' + E.esc(({ webdav: 'WebDAV · ', web: 'Carpeta web · ', drive: 'Google Drive · ', box: 'Box · ' })[s.type] || 'URL · ') + E.esc(s.url) + '</small></div><span class="tagstate">' + (s.lastCount ? s.lastCount + ' ' + E.plural(s.lastCount, 'libro', 'libros') : 'Conectada') + '</span><button class="moreb" data-srcmore="' + s.id + '" aria-label="Opciones de la fuente">' + E.ic('more') + '</button></div>';
+          html += '<div class="src" data-src="' + s.id + '"><div class="si">' + E.ic(s.type === 'opds' ? 'catalog' : s.type === 'webdav' || s.type === 'web' || s.type === 'drive' || s.type === 'box' ? 'folder' : 'globe') + '</div><div class="stxt"><b>' + E.esc(s.name || s.url) + '</b><small>' + E.esc(({ webdav: 'WebDAV · ', web: 'Carpeta web · ', drive: 'Google Drive · ', box: 'Box · ', opds: 'Catálogo OPDS · ' })[s.type] || 'URL · ') + E.esc(s.url) + '</small></div><span class="tagstate">' + (s.lastCount ? s.lastCount + ' ' + E.plural(s.lastCount, 'libro', 'libros') : 'Conectada') + '</span><button class="moreb" data-srcmore="' + s.id + '" aria-label="Opciones de la fuente">' + E.ic('more') + '</button></div>';
         });
         CLOUD.forEach(function (c) {
           html += '<div class="src soon"><div class="si">' + E.ic(c[1]) + '</div><div class="stxt"><b>' + c[0] + '</b><small>' + c[2] + '</small></div><span class="soon-tag">Próximamente</span></div>';
         });
-        html += '<button class="src add-src" data-act="addsrc"><div class="si">' + E.ic('plus') + '</div><div class="stxt"><b>Añadir una dirección</b><small>Un EPUB o PDF por URL, una carpeta web (o un enlace de Drive o Box) o un catálogo WebDAV</small></div>' + E.ic('chevR') + '</button>';
+        html += '<button class="src add-src" data-act="addsrc"><div class="si">' + E.ic('plus') + '</div><div class="stxt"><b>Añadir una dirección</b><small>Un EPUB o PDF por URL, una carpeta web (o un enlace de Drive o Box), un catálogo WebDAV o un catálogo OPDS</small></div>' + E.ic('chevR') + '</button>';
 
         html += '<div class="sec-title"><h2>En tu estantería</h2><small>' + books.length + ' ' + E.plural(books.length, 'libro', 'libros') + '</small></div>';
         if (!books.length) {
@@ -736,10 +737,10 @@
       function openAddSource() {
         const sh = E.openSheet('<div class="sheet-head"><h2 class="serif">Añadir una dirección</h2><button class="close" data-close aria-label="Cerrar">' + E.ic('x') + '</button></div>' +
           '<div id="srForm">' +
-          '<p class="lead">Puedes enlazar un archivo suelto (EPUB, PDF, CBZ…), una <b>carpeta web</b> o un enlace compartido de <b>Google Drive</b> o <b>Box</b>, o un catálogo WebDAV. La dirección se guarda en tu móvil.</p>' +
+          '<p class="lead">Puedes enlazar un archivo suelto (EPUB, PDF, CBZ…), una <b>carpeta web</b> o un enlace compartido de <b>Google Drive</b> o <b>Box</b>, un catálogo WebDAV o un <b>catálogo OPDS</b> (bibliotecas y librerías digitales). La dirección se guarda en tu móvil.</p>' +
           '<div class="field"><label for="srName">Nombre (opcional)</label><input id="srName" type="text" placeholder="Mi biblioteca"></div>' +
           '<div class="field"><label for="srUrl">Dirección</label><input id="srUrl" type="url" inputmode="url" placeholder="https://…"></div>' +
-          '<div class="field"><label for="srType">Tipo</label><select id="srType"><option value="url">Archivo por URL directa</option><option value="web">Carpeta web (índice HTML)</option><option value="webdav">Carpeta WebDAV (PROPFIND)</option></select></div>' +
+          '<div class="field"><label for="srType">Tipo</label><select id="srType"><option value="url">Archivo por URL directa</option><option value="web">Carpeta web (índice HTML)</option><option value="webdav">Carpeta WebDAV (PROPFIND)</option><option value="opds">Catálogo OPDS</option></select></div>' +
           '<div class="field" id="srAuth1"><label for="srUser">Usuario (sólo WebDAV, opcional)</label><input id="srUser" type="text" autocomplete="off"></div>' +
           '<div class="field" id="srAuth2"><label for="srPass">Contraseña (sólo WebDAV, opcional)</label><input id="srPass" type="password" autocomplete="off"></div>' +
           '<div class="sheet-actions"><button class="btn btn-primary" id="srGo">Conectar e importar</button></div></div>' +
@@ -747,11 +748,13 @@
         if (!sh) return;
         const q = function (sel) { return sh.el.querySelector(sel); };
         const form = q('#srForm'), browse = q('#srBrowse'), go = q('#srGo'), typeSel = q('#srType');
-        const BTN = { url: 'Conectar e importar', web: 'Ver la carpeta', webdav: 'Conectar e importar' };
+        const titleEl = sh.el.querySelector('.sheet-head h2');
+        const BTN = { url: 'Conectar e importar', web: 'Ver la carpeta', webdav: 'Conectar e importar', opds: 'Abrir el catálogo' };
         function syncType() {
           const t = typeSel.value;
           go.textContent = BTN[t] || 'Conectar e importar';
           q('#srAuth1').hidden = t !== 'webdav'; q('#srAuth2').hidden = t !== 'webdav';
+          q('#srUrl').placeholder = t === 'opds' ? 'https://…/opds o …/ebooks.opds/' : 'https://…';
         }
         typeSel.addEventListener('change', syncType); syncType();
 
@@ -803,7 +806,7 @@
             '<div class="wb-url">' + E.esc(locUrl(top.loc)) + '</div>' +
             '<div class="wb-bar"><button class="wb-all" id="wbAll">' + (allCur() ? 'Quitar todo' : 'Marcar todo') + '</button><span class="wb-count" id="wbCount">' + E.esc(selText()) + '</span></div>';
           if (!W.dirs.length && !W.files.length) {
-            h += '<p class="lead">' + (top.loc.kind === 'web' ? 'Esta carpeta no tiene subcarpetas ni libros en formatos admitidos.' : 'Esta carpeta no tiene libros en formatos admitidos (EPUB, PDF, CBZ/CBR, DOC/DOCX, MOBI o FB2).') + '</p>';
+            h += '<p class="lead">' + (top.loc.kind === 'web' ? 'Esta carpeta no tiene subcarpetas ni libros en formatos admitidos.' : 'Esta carpeta no tiene libros en formatos admitidos (EPUB, PDF, CBZ/CBR, DOC/DOCX, MOBI/FB2/AZW3/TXT/MD/RTF).') + '</p>';
           } else {
             h += '<div class="wb-list">';
             W.dirs.forEach(function (d) {
@@ -828,6 +831,7 @@
         }
         function toForm() {
           browse.hidden = true; form.hidden = false;
+          if (titleEl) titleEl.textContent = 'Añadir una dirección';
           go.disabled = false; go.textContent = BTN[typeSel.value] || 'Conectar e importar';
         }
         /* Carga una ubicación: {kind:'web', url} | {kind:'drive', id} | {kind:'box', token, folderId} */
@@ -861,8 +865,8 @@
           dirs.forEach(function (d) { W.byKey[d.key] = d; });
           if (how === 'root' && !dirs.length && !files.length) {
             showErr(loc.kind === 'web'
-              ? 'Esta página no tiene un listado de carpetas ni enlaces a libros en formatos admitidos (EPUB, PDF, CBZ/CBR, DOC/DOCX, MOBI o FB2). Comprueba que la dirección es la de la carpeta (con «/» al final) o que el servidor enseña su índice.'
-              : 'Esa carpeta no tiene libros en formatos admitidos (EPUB, PDF, CBZ/CBR, DOC/DOCX, MOBI o FB2).');
+              ? 'Esta página no tiene un listado de carpetas ni enlaces a libros en formatos admitidos (EPUB, PDF, CBZ/CBR, DOC/DOCX, MOBI/FB2/AZW3/TXT/MD/RTF). Comprueba que la dirección es la de la carpeta (con «/» al final) o que el servidor enseña su índice.'
+              : 'Esa carpeta no tiene libros en formatos admitidos (EPUB, PDF, CBZ/CBR, DOC/DOCX, MOBI/FB2/AZW3/TXT/MD/RTF).');
             return;
           }
           paintWeb();
@@ -953,12 +957,134 @@
           if (err) msg += ' · ' + err + ' con error';
           E.toast(msg, added ? { action: 'Ver', ms: 5500, onAction: function () { E.Router.tab('library'); } } : { ms: 5000 });
         }
+        /* --- navegador de catálogo OPDS (v2.0) dentro de esta misma hoja --- */
+        const O = { stack: [], searchTpl: null, tplFor: '', rootName: '' };
+        function oCur() { return O.stack[O.stack.length - 1]; }
+        function oBusy(txt) { browse.innerHTML = '<div class="wb-load"><span class="wb-spin"></span>' + E.esc(txt) + '</div>'; }
+        function oErr(msg) {
+          browse.innerHTML = '<div class="wb-err">' + E.ic('catalog') + '<p>' + E.esc(msg) + '</p></div>' +
+            '<div class="sheet-actions"><button class="btn btn-primary" id="wbBack">' + E.ic('chevL') + 'Probar otra dirección</button></div>';
+        }
+        async function oOpen(url, how, name) {
+          oBusy('Leyendo el catálogo…');
+          let feed;
+          try { feed = await E.OPDS.fetchFeed(url); }
+          catch (e) {
+            const msg = (e && e.message) || 'No se pudo leer el catálogo.';
+            if (how === 'root') { oErr(msg); return; }
+            E.toast(msg, { ms: 4200 }); paintO(); return;
+          }
+          if (how === 'root') { O.stack = [{ feed: feed, url: feed.url || url, name: name || feed.title }]; O.rootName = name || feed.title || 'Catálogo OPDS'; O.searchTpl = null; O.tplFor = ''; }
+          else if (how === 'push') O.stack.push({ feed: feed, url: feed.url || url, name: name || feed.title });
+          else O.stack[O.stack.length - 1] = { feed: feed, url: feed.url || url, name: oCur().name };
+          if (titleEl && O.rootName) titleEl.textContent = O.rootName;
+          paintO();
+          const rootUrl = O.stack[0].url;
+          if (O.tplFor !== rootUrl) {
+            O.tplFor = rootUrl; O.searchTpl = null;
+            E.OPDS.searchTemplate(O.stack[0].feed, rootUrl).then(function (tpl) {
+              if (O.tplFor !== rootUrl) return;
+              O.searchTpl = tpl || false;
+              const box = q('#oSearchBox'); if (box) box.hidden = !tpl;
+            }).catch(function () {});
+          }
+        }
+        function oAcqBtns(en, i) {
+          const acq = (en.acq || []).filter(function (a) { return E.OPDS.extFor(a.href, a.type); });
+          if (!acq.length) return '';
+          return '<div class="o-acq">' + acq.map(function (a, j) {
+            const ext = E.OPDS.extFor(a.href, a.type);
+            return '<button class="btn btn-sm btn-ghost o-dl" data-oacq="' + i + '" data-oaj="' + j + '" title="' + E.esc(a.title || '') + '">' + E.ic('download') + ' ' + E.esc(ext.toUpperCase()) + '</button>';
+          }).join('') + '</div>';
+        }
+        function paintO() {
+          const top = oCur(); const f = top.feed;
+          let h = '<div class="wb-top"><button class="wb-up" id="oUp"' + (O.stack.length < 2 ? ' disabled' : '') + '>' + E.ic('chevL') + '<span>Subir</span></button>' +
+            '<div class="wb-crumbs">' + O.stack.map(function (c, i) {
+              const last = i === O.stack.length - 1;
+              return (i ? '<span class="wb-sep">›</span>' : '') + (last ? '<b>' + E.esc(c.name || c.feed.title || 'Catálogo') + '</b>' : '<button data-ocrumb="' + i + '">' + E.esc(c.name || c.feed.title || 'Catálogo') + '</button>');
+            }).join('') + '</div></div>' +
+            '<div class="wb-url">' + E.esc(top.url) + '</div>' +
+            '<div class="o-head"><b class="serif">' + E.esc(f.title || 'Catálogo') + '</b>' + (f.subtitle ? '<small>' + E.esc(f.subtitle) + '</small>' : '') + '<span class="o-kind">OPDS</span></div>' +
+            '<div class="o-search" id="oSearchBox"' + (O.searchTpl ? '' : ' hidden') + '><div class="search"><span>' + E.ic('search') + '</span><input id="oQ" type="search" placeholder="Buscar en el catálogo" autocomplete="off" enterkeyhint="search"><button class="btn btn-sm btn-primary" id="oGo">Buscar</button></div></div>';
+          if (!f.entries.length) h += '<p class="lead">Este catálogo no tiene secciones ni libros que mostrar.</p>';
+          else {
+            h += '<div class="wb-list o-list">';
+            f.entries.forEach(function (en, i) {
+              const navs = (en.nav || []).filter(function (n) { return n.href; });
+              const acqBtns = oAcqBtns(en, i);
+              if (navs.length) {
+                h += '<div class="wb-row o-row"><button class="wb-go" data-onav="' + i + '" data-oji="0"><span class="o-ic">' + E.ic('folder') + '</span><span class="o-t"><b>' + E.esc(en.title) + '</b>' + (en.author ? '<small>' + E.esc(en.author) + '</small>' : '') + '</span></button>' +
+                  (navs.length > 1 ? '<div class="o-acq">' + navs.slice(1).map(function (n, j) { return '<button class="btn btn-sm btn-ghost o-dl" data-onav="' + i + '" data-oji="' + (j + 1) + '">' + E.esc(n.title || 'Sección') + '</button>'; }).join('') + '</div>' : '') + acqBtns + '</div>';
+              } else if (acqBtns) {
+                h += '<div class="wb-row o-row"><div class="o-book">' + (en.thumb ? '<img class="o-thumb" src="' + E.esc(en.thumb) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' : '') +
+                  '<span class="o-t"><b>' + E.esc(en.title) + '</b>' + (en.author ? '<small>' + E.esc(en.author) + '</small>' : '') + (en.summary ? '<span class="o-sum">' + E.esc(en.summary.slice(0, 160)) + '</span>' : '') + '</span></div>' + acqBtns + '</div>';
+              }
+            });
+            h += '</div>';
+          }
+          h += '<div class="o-pager"><button class="btn btn-ghost btn-sm" id="oPrev"' + (f.prev ? '' : ' disabled') + '>' + E.ic('chevL') + ' Anterior</button>' +
+            '<span class="o-page">' + (f.next || f.prev ? 'Más páginas' : '') + '</span>' +
+            '<button class="btn btn-ghost btn-sm" id="oNext"' + (f.next ? '' : ' disabled') + '>Siguiente ' + E.ic('chevR') + '</button></div>' +
+            '<div class="sheet-actions"><button class="btn btn-ghost" id="wbBack">' + E.ic('chevL') + 'Cambiar dirección</button></div>';
+          browse.innerHTML = h;
+        }
+        async function oSearch(qv) {
+          const query = String(qv || '').trim();
+          if (!query) { E.toast('Escribe qué quieres buscar', { ms: 2000 }); return; }
+          if (!O.searchTpl) { E.toast('Este catálogo no admite búsqueda', { ms: 2600 }); return; }
+          const url = E.OPDS.searchUrl(O.searchTpl, query);
+          oBusy('Buscando «' + query + '»…');
+          try {
+            const feed = await E.OPDS.fetchFeed(url);
+            O.stack.push({ feed: feed, url: feed.url || url, name: 'Buscar: ' + query });
+            paintO();
+            const inp = q('#oQ'); if (inp) inp.value = query;
+          } catch (e) { E.toast((e && e.message) || 'No se pudo buscar', { ms: 4200 }); paintO(); }
+        }
+        async function oAdd(entry, link) {
+          const ext = E.OPDS.extFor(link.href, link.type);
+          if (!ext) { E.toast('Ese enlace no es de un formato admitido', { ms: 3200 }); return; }
+          const base = String(entry.title || 'libro').replace(/[\\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90) || 'libro';
+          const fname = base + '.' + ext;
+          const rootUrl = O.stack[0].url;
+          const prev = (E.S.sources || []).find(function (s) { return s.type === 'opds' && s.url === rootUrl; });
+          const src = prev || { id: E.uid(), type: 'opds', name: O.rootName || O.stack[0].feed.title || 'Catálogo OPDS', url: rootUrl, addedAt: Date.now() };
+          try {
+            const r = await E.addCloudBook(link.href, fname, null, src.id, 'opds');
+            if (r.status === 'ok') { src.lastCount = (prev ? (prev.lastCount || 0) : 0) + 1; await E.saveSource(src); paint(); }
+            if (r.status === 'ok') E.toast('«' + r.book.title + '» añadido a tu estantería · se descarga al abrirlo', { action: 'Ver', ms: 4600, onAction: function () { E.Router.go('ficha', { id: r.book.id }); } });
+            else E.toast('«' + ((r.book && r.book.title) || base) + '» ya estaba en tu estantería', { ms: 3200 });
+          } catch (e) { E.toast((e && e.message) || 'No se pudo añadir el libro', { ms: 4200 }); }
+        }
+        browse.addEventListener('keydown', function (e) {
+          if (e.target && e.target.id === 'oQ' && e.key === 'Enter') { e.preventDefault(); oSearch(e.target.value); }
+        });
+        browse.addEventListener('click', async function (e) {
+          const t = e.target.closest ? e.target.closest('[data-onav],[data-oacq],[data-ocrumb],#oUp,#oNext,#oPrev,#oGo') : null;
+          if (!t || !O.stack.length) return;
+          if (t.dataset.onav != null) { const en = oCur().feed.entries[+t.dataset.onav]; const n = en && en.nav && en.nav[+t.dataset.oji || 0]; if (n) await oOpen(n.href, 'push', en.title); return; }
+          if (t.dataset.oacq != null) { const en = oCur().feed.entries[+t.dataset.oacq]; const a = en && en.acq && en.acq[+t.dataset.oaj || 0]; if (a) { t.disabled = true; await oAdd(en, a); t.disabled = false; } return; }
+          if (t.dataset.ocrumb != null) { const i = +t.dataset.ocrumb; if (i < O.stack.length - 1) { O.stack = O.stack.slice(0, i + 1); await oOpen(oCur().url, 'stay'); } return; }
+          if (t.id === 'oUp') { if (O.stack.length > 1) { O.stack.pop(); await oOpen(oCur().url, 'stay'); } return; }
+          if (t.id === 'oNext') { const nx = oCur().feed.next; if (nx) await oOpen(nx, 'stay'); return; }
+          if (t.id === 'oPrev') { const pv = oCur().feed.prev; if (pv) await oOpen(pv, 'stay'); return; }
+          if (t.id === 'oGo') { oSearch(q('#oQ') ? q('#oQ').value : ''); return; }
+        });
+
         go.addEventListener('click', async function () {
           const name = q('#srName').value.trim();
           let url = q('#srUrl').value.trim();
           const type = typeSel.value;
           const user = q('#srUser').value, pass = q('#srPass').value;
           if (!/^https?:\/\//i.test(url)) { E.toast('Escribe una dirección que empiece por http:// o https://'); return; }
+          if (type === 'opds') {
+            O.stack = []; O.searchTpl = null; O.tplFor = ''; O.rootName = name || '';
+            form.hidden = true; browse.hidden = false;
+            go.disabled = true; go.textContent = 'Leyendo el catálogo…';
+            await oOpen(url, 'root', name);
+            return;
+          }
           if (type === 'web') {
             const link = providerOf(url);
             if (link) {
@@ -1039,7 +1165,7 @@
       function openSource(id) {
         const s = E.S.sources.find(function (x) { return x.id === id; }); if (!s) return;
         const sh = E.openSheet('<div class="sheet-head"><h2 class="serif">' + E.esc(s.name || s.url) + '</h2><button class="close" data-close aria-label="Cerrar">' + E.ic('x') + '</button></div>' +
-          '<p class="lead" style="word-break:break-all">' + E.esc(({ webdav: 'WebDAV · ', web: 'Carpeta web · ', drive: 'Google Drive · ', box: 'Box · ' })[s.type] || 'URL · ') + E.esc(s.url) + '</p>' +
+          '<p class="lead" style="word-break:break-all">' + E.esc(({ webdav: 'WebDAV · ', web: 'Carpeta web · ', drive: 'Google Drive · ', box: 'Box · ', opds: 'Catálogo OPDS · ' })[s.type] || 'URL · ') + E.esc(s.url) + '</p>' +
           '<div style="margin-top:6px"><button class="opt" data-s="re"><span class="oi">' + E.ic('globe') + '</span><span class="ot"><b>Volver a importar</b><small>Busca libros nuevos en esta fuente</small></span></button>' +
           '<button class="opt" data-s="del"><span class="oi" style="background:#F6DED4;color:var(--red)">' + E.ic('trash') + '</span><span class="ot"><b style="color:var(--red)">Eliminar fuente</b><small>Los libros ya importados se quedan en tu estantería</small></span></button></div><div class="sheet-foot"></div>');
         if (!sh) return;
@@ -1056,6 +1182,18 @@
                 if (!list.length) throw new Error('La carpeta no tiene ahora mismo libros en formatos admitidos.');
                 for (let i = 0; i < list.length; i++) {
                   try { const r = await addCloudBook(list[i].url, list[i].name, null, s.id, s.type); if (r.status === 'ok') count++; } catch (e) { /* seguimos */ }
+                }
+              }
+              else if (s.type === 'opds') {
+                let pageUrl = s.url, pages = 0; const list = [];
+                while (pageUrl && pages < 3) {
+                  const f = await E.OPDS.fetchFeed(pageUrl); pages++;
+                  f.entries.forEach(function (en) { (en.acq || []).forEach(function (a) { const ext = E.OPDS.extFor(a.href, a.type); if (ext) list.push({ url: a.href, name: (String(en.title || 'libro').replace(/[\\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90) || 'libro') + '.' + ext }); }); });
+                  pageUrl = f.next;
+                }
+                if (!list.length) throw new Error('El catálogo no tiene ahora mismo libros descargables.');
+                for (let i = 0; i < list.length; i++) {
+                  try { const r = await addCloudBook(list[i].url, list[i].name, null, s.id, 'opds'); if (r.status === 'ok') count++; } catch (e) { /* seguimos */ }
                 }
               }
               else if (s.type === 'web') {

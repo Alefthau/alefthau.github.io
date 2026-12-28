@@ -332,9 +332,9 @@
     proximo: { label: 'Próximo', cls: 'st-proximo' },
     porleer: { label: 'Por leer', cls: 'st-porleer' }
   };
-  E.FORMAT_LABEL = { epub: 'EPUB', pdf: 'PDF', cbz: 'CBZ', cbr: 'CBR', docx: 'DOCX', doc: 'DOC', mobi: 'MOBI', fb2: 'FB2' };
-  E.ACCEPT_EXT = ['epub', 'pdf', 'cbz', 'cbr', 'docx', 'doc', 'mobi', 'fb2'];
-  E.ACCEPT_ATTR = '.epub,.pdf,.cbz,.cbr,.docx,.doc,.mobi,.fb2';
+  E.FORMAT_LABEL = { epub: 'EPUB', pdf: 'PDF', cbz: 'CBZ', cbr: 'CBR', docx: 'DOCX', doc: 'DOC', mobi: 'MOBI', fb2: 'FB2', txt: 'TXT', md: 'Markdown', rtf: 'RTF', azw3: 'AZW3' };
+  E.ACCEPT_EXT = ['epub', 'pdf', 'cbz', 'cbr', 'docx', 'doc', 'mobi', 'fb2', 'txt', 'md', 'rtf', 'azw3'];
+  E.ACCEPT_ATTR = '.epub,.pdf,.cbz,.cbr,.docx,.doc,.mobi,.fb2,.txt,.md,.rtf,.azw3';
 
   E.starsHTML = function (rating, cls) {
     let h = '<span class="stars ' + (cls || '') + '">';
@@ -345,4 +345,22 @@
   E.plural = function (n, one, many) { return n === 1 ? one : many; };
 
   E.copy = function (o) { return JSON.parse(JSON.stringify(o)); };
+  /* v2.0: copiar texto al portapapeles (con alternativa para WebView/navegadores sin Clipboard API) */
+  E.copyText = function (text) {
+    text = String(text == null ? '' : text);
+    function legacy() {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.top = '0'; ta.style.left = '-9999px'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
+        const ok = document.execCommand('copy');
+        ta.remove();
+        return !!ok;
+      } catch (e) { return false; }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }).catch(function () { return legacy(); });
+    }
+    return Promise.resolve(legacy());
+  };
 })();
